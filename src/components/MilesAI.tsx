@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '../lib/supabase'
 import { getSubjects } from '../lib/subjects'
 import { miles } from '../lib/miles/engine'
+import { miles as milesEngine } from '../lib/miles/engine';
 
 const SpiderIcon = ({ size = 28, className = "" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -18,6 +19,7 @@ export default function MilesAI({ user, onNavigate }: { user: any, onNavigate: (
   const [isOpen, setIsOpen] = useState(false)
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
+  const sendingRef = useRef(false);
   const [isMuted, setIsMuted] = useState(true) 
   const [hasProacted, setHasProacted] = useState(false)
   
@@ -102,30 +104,27 @@ const miles = {
   }, [isOpen, hasProacted, miles])
 
   const send = async (text: string) => {
+    if (sendingRef.current) return;
+sendingRef.current = true;
   if (!text.trim()) return;
   addMessage('user', text);
   setIsTyping(true);
 
   try {
-    const response = await fetch('https://keylessai.thryx.workers.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'gpt-4o',
-        messages: [
-          { role: 'system', content: 'تو مایلز هستی، دستیار هوشمند و صمیمی دانش‌آموزان. فارسی و کوتاه جواب بده.' },
-          { role: 'user', content: text }
-        ]
-      })
-    });
+    // استفاده از مغز محلی مایلز (بدون نیاز به اینترنت)
+    const r = await milesEngine.reply(text);
     
-    const data = await response.json();
-    addMessage('ai', data.choices[0].message.content);
-    
+    if (r && r.text) {
+      addMessage('ai', r.text, r.quickReplies || []);
+    } else {
+      addMessage('ai', 'من مایلز هستم! چطور می‌تونم کمکت کنم؟');
+    }
   } catch (error) {
-    addMessage('ai', 'مشکلی پیش اومد! دوباره امتحان کن.');
+    console.error("خطای مایلز:", error);
+    addMessage('ai', 'سلام! من مایلز هستم. در حال حاضر در حالت آفلاین هستم، اما می‌تونم بهت برنامه بدم.');
   } finally {
     setIsTyping(false);
+    sendingRef.current = false;
   }
 }
 
@@ -184,7 +183,7 @@ const miles = {
                   <div key={idx}>
                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={msgContainerClass(msg.role)}>
                       <div className={msgBubbleClass(msg.role)}>
-                        {msg.text}
+                      {msg.text}
                       </div>
                     </motion.div>
                     {msg.role === 'ai' && msg.quickReplies && msg.quickReplies.length > 0 && (
