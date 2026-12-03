@@ -1,3 +1,23 @@
+// تابع اختصاصی برای افزایش امتیاز کاربر
+export const addUserXP = (amount: number) => {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  let xp = Number(currentUser.xp || 0) + amount;
+  let level = Number(currentUser.level || 1);
+  
+  // اگر امتیاز از ۵۰۰ گذشت، لول رو بالا ببر
+  if (xp >= 500) {
+    level += 1;
+    xp = xp - 500; 
+  }
+
+  const updatedUser = { ...currentUser, xp, level };
+  localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+  
+  // آپدیت لیست کاربران در دیتابیس
+  const users = JSON.parse(localStorage.getItem('users') || '[]');
+  const updatedUsers = users.map((u: any) => u.id === currentUser.id ? updatedUser : u);
+  localStorage.setItem('users', JSON.stringify(updatedUsers));
+};
 export const supabase = {
   auth: {
     signUp: async ({ email, password }: any) => {

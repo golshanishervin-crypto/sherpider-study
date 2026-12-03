@@ -1,12 +1,13 @@
 import { useRef, useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { User, BookOpen, Clock, LogOut, Moon, Sun, Award, Camera, Globe, Edit2 } from 'lucide-react';
+import { User, BookOpen, Clock, LogOut, Moon, Sun, Award, Camera, Edit2, Briefcase, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { Database } from 'lucide-react';
 import EducationSelector from '../components/EducationSelector';
 
 export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, updateUser }: { user: any, onLogout: () => void, darkMode: boolean, toggleTheme: () => void, updateUser: (data: any) => void }) {
-  const { t, i18n } = useTranslation();
+  const { t, } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const [stats, setStats] = useState({ completedHw: 0, totalHw: 0, exams: 0, hours: 0, mins: 0 });
@@ -18,13 +19,7 @@ export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, upd
   const [editMajor, setEditMajor] = useState(user.major || 'علوم تجربی');
   const [editYear, setEditYear] = useState(user.year || 'دوازدهم');
 
-  // تغییر زبان به همراه تغییر جهت صفحه (RTL/LTR)
-  const changeLanguage = (lang: string) => {
-    i18n.changeLanguage(lang);
-    localStorage.setItem('sherpider_language', lang);
-    document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
-    document.documentElement.lang = lang;
-  };
+ 
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -80,7 +75,32 @@ export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, upd
     setIsEditing(false);
     toast.success(t('profile.saveSuccess') || 'اطلاعات با موفقیت ذخیره شد');
   };
+  // این تابع رو بالای return اضافه کن
+const handleExportData = () => {
+  const data: any = {};
+  // کپی کردن تمام اطلاعات دیتابیس محلی
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith('db_')) {
+      data[key] = JSON.parse(localStorage.getItem(key) || '[]');
+    }
+  }
+  data['currentUser'] = JSON.parse(localStorage.getItem('currentUser') || '{}');
 
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
+  const downloadAnchorNode = document.createElement('a');
+  downloadAnchorNode.setAttribute("href", dataStr);
+  downloadAnchorNode.setAttribute("download", "sherpider_backup.json");
+  document.body.appendChild(downloadAnchorNode); 
+  downloadAnchorNode.click();
+  downloadAnchorNode.remove();
+};
+
+const isUni = user?.grade?.includes('دانشگاه') || user?.level?.includes('دانشگاه') || false;
+
+// گرفتن آمار پروژه و تحقیق برای دانشجوها
+const projectsCount = JSON.parse(localStorage.getItem('db_uni_projects') || '[]').length;
+const researchCount = JSON.parse(localStorage.getItem('db_uni_research') || '[]').length;
   return (
     <div className="space-y-6 animate-in fade-in duration-300 max-w-2xl mx-auto pb-10">
       
@@ -127,8 +147,10 @@ export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, upd
             <p className="text-gray-500 z-10 dir-ltr">{user.phone}</p>
             <div className="flex flex-wrap justify-center gap-2 mt-4 z-10">
               <span className="bg-primary/10 text-primary px-3 py-1 rounded-full text-sm font-bold">{user.grade}</span>
-              <span className="bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 px-3 py-1 rounded-full text-sm">{user.major}</span>
-              <span className="bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 px-3 py-1 rounded-full text-sm">{user.year}</span>
+<span className="bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 px-3 py-1 rounded-full text-sm">{user.major}</span>
+{!isUni && (
+  <span className="bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 px-3 py-1 rounded-full text-sm">{user.year}</span>
+)}
             </div>
             <button onClick={() => setIsEditing(true)} className="mt-6 flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg hover:bg-primary/90 transition-all z-10">
               <Edit2 size={16} /> {t('profile.editInfo')}
@@ -138,34 +160,60 @@ export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, upd
       </div>
 
       {/* آمار */}
-      <div>
-        <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-          <Award className="text-primary" /> {t('profile.statsTitle')}
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-            <div className="p-3 bg-green-100 text-green-600 rounded-full"><Clock size={24} /></div>
+      {/* آمار عملکرد */}
 <div>
-              <p className="text-sm text-gray-500">{t('profile.totalStudyTime')}</p>
-              <p className="font-bold text-lg">{stats.hours} {t('profile.hours')} {stats.mins} {t('profile.minutes')}</p>
-            </div>
-          </div>
-          <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-            <div className="p-3 bg-orange-100 text-orange-600 rounded-full"><BookOpen size={24} /></div>
-            <div>
-              <p className="text-sm text-gray-500">{t('profile.registeredExams')}</p>
-              <p className="font-bold text-lg">{stats.exams}</p>
-            </div>
-          </div>
-          <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-            <div className="p-3 bg-blue-100 text-blue-600 rounded-full"><Award size={24} /></div>
-            <div>
-              <p className="text-sm text-gray-500">{t('profile.completedTasks')}</p>
-              <p className="font-bold text-lg">{stats.completedHw} / {stats.totalHw}</p>
-            </div>
+  <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
+    <Award className="text-primary" /> {t('profile.statsTitle')}
+  </h3>
+  
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {/* ۱. کارت زمان مطالعه */}
+    <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
+      <div className="p-3 bg-green-100 text-green-600 rounded-full"><Clock size={24} /></div>
+      <div>
+        <p className="text-sm text-gray-500">{t('profile.totalStudyTime')}</p>
+        <p className="font-bold text-lg">{stats.hours} {t('profile.hours')} {stats.mins} {t('profile.minutes')}</p>
+      </div>
+    </div>
+
+    {/* ۲ و ۳. کارت‌های اختصاصی */}
+    {isUni ? (
+      <>
+        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
+          <div className="p-3 bg-blue-100 text-blue-600 rounded-full"><Briefcase size={24} /></div>
+          <div>
+            <p className="text-sm text-gray-500">پروژه‌های دانشگاه</p>
+            <p className="font-bold text-lg">{projectsCount}</p>
           </div>
         </div>
-      </div>
+        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
+          <div className="p-3 bg-purple-100 text-purple-600 rounded-full"><Search size={24} /></div>
+          <div>
+            <p className="text-sm text-gray-500">تحقیق‌ها و جزوه‌ها</p>
+            <p className="font-bold text-lg">{researchCount}</p>
+          </div>
+        </div>
+      </>
+    ) : (
+      <>
+        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
+          <div className="p-3 bg-orange-100 text-orange-600 rounded-full"><BookOpen size={24} /></div>
+          <div>
+            <p className="text-sm text-gray-500">{t('profile.registeredExams')}</p>
+            <p className="font-bold text-lg">{stats.exams}</p>
+          </div>
+        </div>
+        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
+          <div className="p-3 bg-blue-100 text-blue-600 rounded-full"><Award size={24} /></div>
+          <div>
+            <p className="text-sm text-gray-500">{t('profile.completedTasks')}</p>
+            <p className="font-bold text-lg">{stats.completedHw} / {stats.totalHw}</p>
+          </div>
+        </div>
+      </>
+    )}
+  </div>
+</div>
 
       {/* تنظیمات */}
       <div>
@@ -173,28 +221,10 @@ export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, upd
           <Sun className="text-primary" /> {t('profile.settingsTitle')}
         </h3>
         <div className="card divide-y divide-gray-100 dark:divide-neutral-800 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
+
           
-          {/* زبان */}
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-3">
-              <Globe size={20} className="text-blue-500" />
-              <span className="font-medium">{t('profile.language')}</span>
-            </div>
-            <div className="flex gap-1">
-              <button 
-                onClick={() => changeLanguage('fa')} 
-                className={"px-4 py-1.5 text-sm rounded-md transition-colors " + (i18n.language === 'fa' ? 'bg-blue-500 text-white shadow-sm' : 'bg-gray-100 dark:bg-neutral-800 hover:bg-gray-200')}
-              >
-                فارسی
-              </button>
-              <button 
-                onClick={() => changeLanguage('en')} 
-                className={"px-4 py-1.5 text-sm rounded-md transition-colors " + (i18n.language === 'en' ? 'bg-blue-500 text-white shadow-sm' : 'bg-gray-100 dark:bg-neutral-800 hover:bg-gray-200')}
-              >
-                English
-              </button>
-            </div>
-          </div>
+              
+            
 
           {/* حالت تاریک */}
           <div className="flex items-center justify-between p-4">
@@ -206,6 +236,12 @@ export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, upd
               <div className={"absolute top-1 w-4 h-4 rounded-full bg-white transition-all " + (darkMode ? 'left-7' : 'left-1')} />
             </button>
           </div>
+          <button onClick={handleExportData} className="w-full text-right p-4 flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+  <div className="flex items-center gap-3 text-green-500">
+    <Database size={20} /> {/* آیکون دیتابیس رو از lucide-react ایمپورت کن */}
+    <span className="font-medium text-gray-800 dark:text-white">دانلود فایل پشتیبان (Backup)</span>
+  </div>
+</button>
 
           {/* خروج */}
           <div className="flex items-center justify-between p-4">

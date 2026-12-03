@@ -9,6 +9,8 @@ import EducationSelector from './components/EducationSelector'
 import MilesAI from './components/MilesAI'
 import { useTranslation } from 'react-i18next'
 import BottomNav from './components/BottomNav'
+import FloatingMiles from './components/FloatingMiles';
+import UniversityHub from './components/UniversityHub';
 
 const HomeworkPage = lazy(() => import('./pages/Homework'))
 const ExamsPage = lazy(() => import('./pages/Exams'))
@@ -40,6 +42,7 @@ function AuthScreen({ onLogin }: { onLogin: (user: any) => void }) {
   const [phone, setPhone] = useState('')
   const [otp, setOtp] = useState('')
   const [isEducationOpen, setIsEducationOpen] = useState(false)
+
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -79,7 +82,7 @@ return (
     <div className="card max-w-md w-full p-6 md:p-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 z-10">
       <div className="text-center space-y-2">
         <div className="w-16 h-16 mx-auto rounded-full bg-primary/10 flex items-center justify-center mb-2"><Bug className="text-primary" size={32} /></div>
-        <h1 className="text-2xl font-bold text-ink dark:text-white">ورود به Sherpider-Study</h1>
+        <h1 className="text-2xl font-bold text-ink dark:text-white">ورود به Spyra</h1>
       </div>
       
       <div className="flex bg-gray-100 dark:bg-neutral-800 p-1 rounded-full">
@@ -157,6 +160,8 @@ function MainApp({ user, setUser, onLogout }: { user: any, setUser: any, onLogou
   const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [currentPage, setCurrentPageRaw] = useState('dashboard')
+  const [milesVisible, setMilesVisible] = useState(false);
+  
 
 const setCurrentPage = (page: string) => {
   if (page === currentPage) return
@@ -189,19 +194,28 @@ useEffect(() => {
     return () => { document.body.style.overflow = 'unset' }
   }, [isMenuOpen])
 
-  const handleNav = (page: string) => { setCurrentPage(page); setIsMenuOpen(false); }
+  const handleNav = (page: string) => {
+  if (page === 'miles') {
+    setMilesVisible(true);
+  } else {
+    setMilesVisible(false);
+    setCurrentPage(page);
+  }
+  setIsMenuOpen(false);
+};
   const updateUser = (newData: any) => {
     const updatedUser = { ...user, ...newData }
     localStorage.setItem('sherpider_user', JSON.stringify(updatedUser))
     setUser(updatedUser)
   }
 
-  const menuItems = [
+ // ۱. تشخیص دانشجو بودن کاربر
+const isUniversityStudent = user?.grade?.includes('دانشگاه') || user?.level?.includes('دانشگاه') || false;
+
+// ۲. تعریف منوهای پایه (برای همه)
+const baseMenuItems = [
   { id: 'dashboard', label: 'nav.dashboard', icon: <Home /> },
   { id: 'timetable', label: 'nav.timetable', icon: <Calendar /> },
-  { id: 'homework', label: 'nav.homework', icon: <BookOpen /> },
-  { id: 'tasks', label: 'nav.tasks', icon: <ListTodo /> },
-  { id: 'exams', label: 'nav.exams', icon: <BookOpen /> },
   { id: 'timer', label: 'nav.timer', icon: <Clock /> },
   { id: 'stats', label: 'nav.stats', icon: <BarChart /> },
   { id: 'calendar', label: 'nav.calendar', icon: <Calendar /> },
@@ -209,13 +223,32 @@ useEffect(() => {
   { id: 'flashcards', label: 'nav.flashcards', icon: <Layers /> },
   { id: 'game', label: 'nav.game', icon: <Gamepad /> },
   { id: 'quizzes', label: 'nav.quizzes', icon: <CheckSquare /> },
-]
+];
+
+// ۳. منوهای مخصوص مدرسه (تکالیف، امتحانات، کارهای روزمره)
+const schoolMenuItems = [
+  { id: 'homework', label: 'nav.homework', icon: <BookOpen /> },
+  { id: 'tasks', label: 'nav.tasks', icon: <ListTodo /> },
+  { id: 'exams', label: 'nav.exams', icon: <BookOpen /> },
+];
+
+// ۴. منوهای مخصوص دانشگاه
+const uniMenuItems = [
+  { id: 'university', label: 'دروس دانشگاه', icon: <GraduationCap /> } // این آیکون رو باید ایمپورت کنی
+];
+
+// ۵. چیدن نهایی منو (اگر دانشجو بود، منوی دانشگاه، وگرنه منوی مدرسه)
+const menuItems = [
+  baseMenuItems[0], // داشبورد همیشه اول باشه
+  ...(isUniversityStudent ? uniMenuItems : schoolMenuItems), 
+  ...baseMenuItems.slice(1) // بقیه منوهای پایه
+];
 return (
   <div className="min-h-[100dvh] w-full relative overflow-hidden pb-24 md:pb-28">
     <Toaster position="top-center" richColors />
     <header className="bg-white/50 dark:bg-neutral-900/50 backdrop-blur-lg shadow-sm sticky top-0 z-40 transition-colors border-b border-white/50 dark:border-white/10">
       <div className="flex items-center justify-between p-4 max-w-5xl mx-auto">
-        <div className="flex items-center gap-2"><Bug className="text-primary" size={28} /><h1 className="text-xl font-bold text-primary dark:text-primary-500">Sherpider-Study</h1></div>
+        <div className="flex items-center gap-2"><Bug className="text-primary" size={28} /><h1 className="text-xl font-bold text-primary dark:text-primary-500">Spyra</h1></div>
         <div className="flex items-center gap-3">
           <button onClick={() => setIsMenuOpen(true)} className="p-2 rounded-input hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors text-ink dark:text-white"><Menu size={24} /></button>
         </div>
@@ -250,6 +283,7 @@ return (
       </div>
     </div>
 <main className="max-w-5xl mx-auto p-4 md:p-6 pb-24 z-10 relative">
+  {currentPage !== 'miles' && <FloatingMiles onClick={() => handleNav('miles')} />}
         <Suspense fallback={
           <div className="flex flex-col items-center justify-center py-20">
             <Loader2 className="animate-spin text-primary mb-4" size={40} />
@@ -268,6 +302,7 @@ return (
               {currentPage === 'calendar' && <CalendarPage user={user} />}
               {currentPage === 'activities' && <ActivitiesPage user={user} />}
               {currentPage === 'flashcards' && <FlashcardsPage user={user} />}
+              {currentPage === 'university' && <UniversityHub />}
               {currentPage === 'game' && (
                 <FocusGame 
                   onBack={() => handleNav('dashboard')} 
@@ -305,7 +340,13 @@ return (
   />
 </div>
       
-<MilesAI user={user} onNavigate={handleNav} />
+{milesVisible && (
+  <MilesAI
+    user={user}
+    onNavigate={handleNav}
+    onClose={() => setMilesVisible(false)}
+  />
+)}
 
       <ConfirmDialog 
         isOpen={isLogoutConfirmOpen} 

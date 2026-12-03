@@ -21,9 +21,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister:null,
       manifest: {
-        name: 'Sherpider-Study',
-        short_name: 'Sherpider',
-        description: 'برنامه مدیریت تحصیلی شرپایدر استادی',
+        name: 'Spyra',
+        short_name: 'Spyra',
+        description: ' اکوسیستم هوشمند و عنکبوتی مطالعه',
         theme_color: '#E53935',
         background_color: '#ffffff',
         display: 'standalone',

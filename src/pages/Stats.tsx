@@ -3,6 +3,12 @@ import { supabase } from '../lib/supabase'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts'
 import { Activity, Clock, BookOpen, Loader2 } from 'lucide-react'
 
+interface StudySession {
+  date: string;
+  subject: string;
+  duration_minutes: number;
+}
+
 const COLORS = ['#E53935', '#43A047', '#1E88E5', '#FB8C00', '#8E24AA', '#00ACC1']
 
 export default function StatsPage({ user }: { user: any }) {
@@ -12,7 +18,8 @@ export default function StatsPage({ user }: { user: any }) {
   useEffect(() => {
     const fetchStats = async () => {
       setIsLoading(true)
-      const { data: sessions } = await supabase.from('study_sessions').select('*').eq('user_id', user.id)
+      const { data } = await supabase.from('study_sessions').select('*').eq('user_id', user.id);
+const sessions = data as StudySession[] | null;
       if (sessions) {
         const last7Days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toISOString().slice(0, 10) })
         const barData = last7Days.map(dateStr => {

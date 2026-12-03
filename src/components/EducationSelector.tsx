@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { GraduationCap, BookOpen, ChevronLeft, CheckCircle2, Award, Briefcase } from 'lucide-react'
 
@@ -62,16 +62,27 @@ const MAJORS: Record<string, { id: string, label: string }[]> = {
 
 const YEARS = ['دهم', 'یازدهم', 'دوازدهم']
 
+const YEARS_BY_GRADE: Record<string, string[]> = {
+  'ابتدایی': ['اول', 'دوم', 'سوم', 'چهارم', 'پنجم', 'ششم'],
+  'متوسطه اول': ['هفتم', 'هشتم', 'نهم'],
+  'متوسطه دوم': ['دهم', 'یازدهم', 'دوازدهم'],
+  'هنرستان': ['دهم', 'یازدهم', 'دوازدهم'],
+};
 export default function EducationSelector({ initialGrade = 'متوسطه دوم', initialMajor = 'علوم تجربی', initialYear = 'یازدهم', onSave, onCancel }: EducationSelectorProps) {
   const [step, setStep] = useState(1)
   const [grade, setGrade] = useState(initialGrade)
   const [major, setMajor] = useState(initialMajor)
   const [year, setYear] = useState(initialYear)
 
+  useEffect(() => {
+  const list = YEARS_BY_GRADE[grade];
+  if (list && !list.includes(year)) setYear(list[0]);
+}, [grade]);
+
   const handleGradeSelect = (g: string) => {
     setGrade(g)
     if (g === 'ابتدایی' || g === 'متوسطه اول') {
-      setMajor('عمومی')
+      setMajor('بدون رشته')
       setYear('همه')
       setStep(3)
     } else {
@@ -86,8 +97,8 @@ export default function EducationSelector({ initialGrade = 'متوسطه دوم'
   }
 
   const handleSave = () => {
-    onSave(grade, major, year)
-  }
+  onSave(grade, major, grade === 'دانشگاه' ? '' : year)
+}
 
   // توابع برای جلوگیری از خطای بک‌تیک (Template Literals)
   const getGradeBtnClass = (id: string) => {
@@ -166,11 +177,11 @@ const getYearBtnClass = (y: string) => {
                 <p className="text-gray-500">{grade} {major !== 'عمومی' && "- " + major}</p>
               </div>
 
-              {grade !== 'ابتدایی' && grade !== 'متوسطه اول' && (
+              {YEARS_BY_GRADE[grade] && (
                 <div className="w-full">
                   <label className="block text-sm text-center mb-2">پایه تحصیلی:</label>
                   <div className="flex justify-center gap-2">
-                    {YEARS.map(y => (
+                    {YEARS_BY_GRADE[grade].map(y => (
                       <button 
                         key={y} 
                         onClick={() => setYear(y)}

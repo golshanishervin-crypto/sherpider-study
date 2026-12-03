@@ -1,230 +1,271 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
-import { Send, X, Sparkles, Volume2, VolumeX } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { supabase } from '../lib/supabase'
-import { getSubjects } from '../lib/subjects'
-import { miles } from '../lib/miles/engine'
-import { miles as milesEngine } from '../lib/miles/engine';
+import { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  Send, X, Bot, Volume2, VolumeX, 
+  Plus, Mic, PenSquare, ChevronDown, Zap, BarChart2, 
+  CalendarDays, CheckSquare, Target 
+} from 'lucide-react';
+import { miles, getQuickReplies } from '../lib/miles/engine';
 
-const SpiderIcon = ({ size = 28, className = "" }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <path d="M12 8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" fill="currentColor"/>
-    <path d="M12 12v7" /><path d="M8 10L4 8" /><path d="M16 10l4-2" />
-    <path d="M7 13l-5 2" /><path d="M17 13l5 2" /><path d="M8 16l-3 5" />
-    <path d="M16 16l3 5" /><path d="M12 4v2" /><path d="M10 4l2 2 2-2" />
-  </svg>
-)
-
-export default function MilesAI({ user, onNavigate }: { user: any, onNavigate: (page: string) => void }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [input, setInput] = useState('')
-  const [isTyping, setIsTyping] = useState(false)
-  const sendingRef = useRef(false);
-  const [isMuted, setIsMuted] = useState(true) 
-  const [hasProacted, setHasProacted] = useState(false)
+export default function MilesAI({ user, onNavigate, onClose }: { user?: any, onNavigate?: (page: string) => void, onClose?: () => void }) {
+  const storeKey = 'miles_chat_' + (user?.id || 'guest');
   
-  const [messages, setMessages] = useState<{ role: 'user' | 'ai', text: string, quickReplies?: string[] }[]>([
-    { role: 'ai', text: 'سلام! من مایلزم. 🕷️ موتور جدیدم رو روشن کردم! حالا می‌تونم برنامه هفتگی بچینم، تکلیف ثبت کنم یا حتی برات تایمر بزنم. چی کار کنیم؟', quickReplies: ['برنامه بده', 'وضعیت امروز', 'شروع تایمر'] }
-  ])
-  
-  const endOfMessagesRef = useRef<HTMLDivElement>(null)
+  const greeting = () => [
+    { id: 1, text: 'سلام ' + (user?.name || 'دوست من') + '! من مایلز هستم، دستیار هوشمند تو. چطور می‌تونم امروز کمکت کنم؟', sender: 'ai' },
+  ];
 
-  useEffect(() => {
-    endOfMessagesRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, isTyping])
-
-  const speak = (text: string) => {
-    if (isMuted || !('speechSynthesis' in window)) return
+  const [messages, setMessages] = useState<any[]>(() => {
     try {
-      window.speechSynthesis.cancel()
-      const cleanText = text.replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
-      const utterance = new SpeechSynthesisUtterance(cleanText)
-      utterance.lang = 'fa-IR'
-      window.speechSynthesis.speak(utterance)
-    } catch (e) {
-      console.error("TTS not supported", e)
-    }
-  }
+      const saved = JSON.parse(localStorage.getItem(storeKey) || 'null');
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch (e) {}
+    return greeting();
+  });
+  
+  const [input, setInput] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [quickReplies, setQuickReplies] = useState<string[]>(getQuickReplies(user));
 
-  const addMessage = (role: 'user' | 'ai', text: string, quickReplies?: string[]) => {
-    setMessages(prev => [...prev, { role, text, quickReplies }])
-    if (role === 'ai') speak(text)
-  }
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [isListening, setIsListening] = useState(false);
+const inputRef = useRef<HTMLInputElement>(null);
 
-  const getData = async () => {
-    if (!user.id || user.id === 'offline') return { homework: [], exams: [], todayMinutes: 0, streak: 0, xp: 0 }
-    
-    const today = new Date()
-    const localDateStr = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().split('T')[0]
-    
-    const [hwRes, exRes, ssRes] = await Promise.all([
-      supabase.from('homework').select('*').eq('user_id', user.id).eq('status', 'pending'),
-      supabase.from('exams').select('*').eq('user_id', user.id).gte('exam_date', new Date().toISOString()).order('exam_date'),
-      supabase.from('study_sessions').select('duration_minutes').eq('user_id', user.id).gte('date', localDateStr + 'T00:00:00')
-    ])
-    
-    const minutes = ssRes.data?.reduce((sum:any, s:any) => sum + s.duration_minutes, 0) || 0
-    return { 
-      homework: hwRes.data || [], 
-      exams: exRes.data || [], 
-      todayMinutes: minutes, 
-      streak: 0, 
-      xp: 0 
-    }
+// تابع فعال‌سازی میکروفون
+const startListening = () => {
+  const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert('مرورگر شما از میکروفون پشتیبانی نمی‌کند. لطفاً از Chrome استفاده کنید.');
+    return;
   }
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'fa-IR';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
 
-  const actions = {
-    navigate: (page: string) => {
-      onNavigate(page)
-      setIsOpen(false)
-    },
-    startTimer: (_minutes: number, _subject: string | null) => {
-      onNavigate('timer')
-      setIsOpen(false)
-    },
-    addHomework: async (title: string, subject: string | null, due: Date | null) => {
-      await supabase.from('homework').insert([{ user_id: user.id, title, subject, priority: 'medium', due_date: due ? due.toISOString() : new Date().toISOString(), status: 'pending' }])
-    }
-  }
-const miles = {
-  userName: user.name,
-  subjects: getSubjects(user.grade, user.major, user.year),
-  getData,
-  actions
+  recognition.onstart = () => setIsListening(true);
+  
+  recognition.onresult = (event: any) => {
+    const transcript = event.results[0][0].transcript;
+    setInput(transcript);
+    setIsListening(false);
+  };
+
+  recognition.onerror = () => setIsListening(false);
+  recognition.onend = () => setIsListening(false);
+
+  recognition.start();
 };
 
   useEffect(() => {
-    if (isOpen && !hasProacted) {
-      setHasProacted(true)
-      miles.getData().then((p: any) => {
-        if (p) addMessage('ai', p.text, p.quickReplies)
-      }).catch(console.error)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, hasProacted, miles])
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isTyping]);
 
-  const send = async (text: string) => {
-    if (sendingRef.current) return;
-sendingRef.current = true;
-  if (!text.trim()) return;
-  addMessage('user', text);
-  setIsTyping(true);
+  useEffect(() => {
+    try { localStorage.setItem(storeKey, JSON.stringify(messages.slice(-60))); } catch (e) {}
+  }, [messages]);
 
-  try {
-    // استفاده از مغز محلی مایلز (بدون نیاز به اینترنت)
-    const r = await milesEngine.reply(text);
-    
-    if (r && r.text) {
-      addMessage('ai', r.text, r.quickReplies || []);
-    } else {
-      addMessage('ai', 'من مایلز هستم! چطور می‌تونم کمکت کنم؟');
+  const handleSend = async (text: string) => {
+    if (!text.trim() || isTyping) return;
+
+    const history = messages
+      .filter(m => m.id !== 1 && !m.err)
+      .map(m => ({ role: (m.sender === 'user' ? 'user' : 'assistant') as 'user' | 'assistant', content: m.text }));
+
+    setMessages(prev => [...prev, { id: Date.now(), text, sender: 'user' }]);
+    setInput('');
+    setIsTyping(true);
+    setQuickReplies([]);
+
+    try {
+      const response = await miles.reply(text, user?.name, history, user);
+      setMessages(prev => [...prev, { id: Date.now() + 1, text: response.text, sender: 'ai' }]);
+      if (response.quickReplies && response.quickReplies.length > 0) setQuickReplies(response.quickReplies);
+    } catch (error) {
+      setMessages(prev => [...prev, { id: Date.now() + 1, text: 'ارتباط با مغز مایلز برقرار نشد. لطفاً دوباره تلاش کن.', sender: 'ai', err: true }]);
     }
-  } catch (error) {
-    console.error("خطای مایلز:", error);
-    addMessage('ai', 'سلام! من مایلز هستم. در حال حاضر در حالت آفلاین هستم، اما می‌تونم بهت برنامه بدم.');
-  } finally {
     setIsTyping(false);
-    sendingRef.current = false;
-  }
-}
+  };
 
+  const clearChat = () => {
+    if (window.confirm('گفتگو پاک شود؟')) {
+      setMessages(greeting());
+      setQuickReplies(getQuickReplies(user));
+    }
+  };
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault()
-    send(input)
-  }
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSend(input);
+  };
 
-  const msgContainerClass = (role: string) => "flex " + (role === 'user' ? 'justify-end' : 'justify-start')
-  const msgBubbleClass = (role: string) => {
-    if (role === 'user') return "max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed bg-primary text-white rounded-br-none shadow-md whitespace-pre-line"
-    return "max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed bg-white dark:bg-neutral-800 text-ink dark:text-gray-200 rounded-bl-none border border-gray-200 dark:border-neutral-700 shadow-sm whitespace-pre-line"
-  }
+  const handleQuickReply = (reply: string) => {
+    if (reply === 'شروع تایمر' && onNavigate) onNavigate('timer');
+    else if (reply === 'تکالیفم' && onNavigate) onNavigate('homework');
+    else if (reply === 'امتحاناتم' && onNavigate) onNavigate('exams');
+    else if (reply === 'تست بزن' && onNavigate) onNavigate('quizzes');
+    else if (reply === 'آمار من' && onNavigate) onNavigate('stats');
+    else handleSend(reply);
+  };
+
+  const isNewChat = messages.length <= 1;
 
   return (
-    <>
-      <motion.button
-        whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
-        onClick={() => { setIsOpen(true); if (messages.length === 1) speak(messages[0].text); }}
-        className="fixed bottom-28 left-4 z-50 p-4 bg-gradient-to-tr from-primary to-red-600 text-white rounded-full shadow-[0_0_20px_rgba(229,57,53,0.6)] border-2 border-white/30 flex items-center justify-center group"
-        aria-label="گفتگو با مایلز"
-      >
-        <Sparkles className="absolute -top-2 -right-2 text-yellow-300 animate-pulse" size={18} />
-        <SpiderIcon size={28} />
-      </motion.button>
+    <div className="fixed inset-0 z-[9999] flex flex-col bg-[#050505] text-white overflow-hidden animate-in fade-in">
+      
+      {/* هدر بالا */}
+      <header className="flex items-center justify-between p-4 border-b border-white/5 bg-[#0a0a0a] z-20">
+        <div className="flex items-center gap-3">
+          <button onClick={() => onClose?.()} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+            <X size={24} className="text-gray-400" />
+          </button>
+          <div>
+            <h2 className="font-bold text-lg flex items-center gap-2">
+  مایلز (Miles) <span className="text-red-500 text-[10px] bg-red-500/10 px-1.5 py-0.5 rounded">AI</span>
+</h2>
+            <p className="text-xs text-gray-500 flex items-center gap-1">
+              مدل سبک <ChevronDown size={12} />
+            </p>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-1">
+          <button onClick={clearChat} className="p-2 hover:bg-white/10 rounded-full transition-colors" title="گفتگوی جدید">
+            <PenSquare size={20} className="text-gray-400" />
+          </button>
+          <button onClick={() => setIsMuted(!isMuted)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+            {isMuted ? <VolumeX size={20} className="text-gray-400" /> : <Volume2 size={20} className="text-gray-400" />}
+          </button>
+        </div>
+      </header>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-4 pointer-events-none"
-          >
-            <div className="bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl w-full max-w-sm h-[600px] rounded-3xl shadow-2xl border border-white/50 dark:border-neutral-700 flex flex-col overflow-hidden pointer-events-auto">
-              
-              <div className="bg-gradient-to-r from-primary to-red-600 p-4 flex items-center justify-between text-white shadow-md">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center relative">
-                    <SpiderIcon size={24} />
-                    <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-400 border-2 border-primary rounded-full animate-pulse"></span>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-lg leading-tight">مایلز (Miles)</h3>
-                    <p className="text-xs text-white/80">{isTyping ? 'در حال پردازش...' : 'موتور جدید فعال است'}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => { setIsMuted(!isMuted); if(!isMuted) window.speechSynthesis.cancel(); }} className="p-2 hover:bg-white/20 rounded-lg transition-colors">
-                    {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-                  </button>
-                  <button onClick={() => setIsOpen(false)} className="p-2 hover:bg-white/20 rounded-lg transition-colors"><X size={20} /></button>
-                </div>
+      {/* بدنه اصلی */}
+      <div className="flex-1 overflow-y-auto p-4 md:p-6 flex flex-col relative custom-scrollbar">
+        
+        {/* حالت خوش‌آمدگویی */}
+        {isNewChat && (
+          <div className="flex-1 flex flex-col items-center justify-center text-center mt-4">
+            <div className="relative w-32 h-32 mb-8 flex items-center justify-center">
+              <div className="absolute inset-0 bg-red-500/20 rounded-full blur-2xl animate-pulse"></div>
+              <div className="absolute inset-2 border border-red-500/30 rounded-full animate-[spin_4s_linear_infinite]"></div>
+              <div className="w-20 h-20 bg-gradient-to-br from-red-600 to-red-900 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(226,54,54,0.5)] z-10">
+                <Bot size={40} className="text-white" />
               </div>
-<div className="flex-1 p-4 overflow-y-auto space-y-4 bg-gray-50/50 dark:bg-neutral-950/50">
-                {messages.map((msg, idx) => (
-                  <div key={idx}>
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={msgContainerClass(msg.role)}>
-                      <div className={msgBubbleClass(msg.role)}>
-                      {msg.text}
-                      </div>
-                    </motion.div>
-                    {msg.role === 'ai' && msg.quickReplies && msg.quickReplies.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mt-2 ml-2 rtl:mr-2">
-                        {msg.quickReplies.map((reply, i) => (
-                          <button key={i} onClick={() => send(reply)} className="px-3 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-full text-xs font-medium hover:bg-primary hover:text-white transition-colors">
-                            {reply}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-                
-                {isTyping && (
-                  <div className="flex justify-start">
-                    <div className="bg-white dark:bg-neutral-800 p-3 rounded-2xl rounded-bl-none flex gap-1 border border-gray-200 dark:border-neutral-700 shadow-sm">
-                      <span className="w-2 h-2 bg-primary/50 rounded-full animate-bounce"></span>
-                      <span className="w-2 h-2 bg-primary/70 rounded-full animate-bounce delay-100"></span>
-                      <span className="w-2 h-2 bg-primary rounded-full animate-bounce delay-200"></span>
-                    </div>
-                  </div>
-                )}
-                <div ref={endOfMessagesRef} />
-              </div>
-
-              <form onSubmit={handleSend} className="p-3 bg-white dark:bg-neutral-900 border-t border-gray-100 dark:border-neutral-800 flex gap-2">
-                <input
-                  type="text" value={input} onChange={e => setInput(e.target.value)} disabled={isTyping}
-                  placeholder={isTyping ? "مایلز در حال فکر کردن..." : "با مایلز حرف بزن..."}
-                  className="flex-1 bg-gray-100 dark:bg-neutral-800 rounded-full px-4 py-2.5 outline-none focus:ring-2 focus:ring-primary text-sm border border-transparent disabled:opacity-50"
-                />
-                <button type="submit" disabled={!input.trim() || isTyping} className="w-11 h-11 bg-primary text-white rounded-full flex items-center justify-center disabled:opacity-50 transition-colors shadow-md">
-                  <Send size={18} className="rtl:-scale-x-100" />
-                </button>
-              </form>
-
             </div>
-          </motion.div>
+            
+            <h1 className="text-2xl md:text-3xl font-black mb-2 text-white">سلام {user?.name || 'دوست من'}!</h1>
+            <p className="text-gray-400 mb-8 text-sm md:text-base">حال نداری تایپ کنی؟ ویس بده یا یکی از دستورات زیر رو انتخاب کن.</p>
+          </div>
         )}
-      </AnimatePresence>
-    </>
-  )
+
+        {/* لیست پیام‌ها */}
+        <div className="space-y-6 max-w-3xl mx-auto w-full">
+          <AnimatePresence>
+            {!isNewChat && messages.map(msg => (
+              <motion.div
+                key={msg.id}
+                initial={{ opacity: 0, y: 20, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.3 }}
+                className={'flex ' + (msg.sender === 'user' ? 'justify-end' : 'justify-start')}
+              >
+                <div className={'max-w-[85%] md:max-w-[75%] p-4 rounded-2xl text-sm md:text-base leading-relaxed shadow-sm whitespace-pre-wrap ' + (msg.sender === 'user' ? 'bg-gradient-to-br from-red-600 to-red-700 text-white rounded-br-sm' : 'bg-[#1a1a1a] border border-white/5 text-gray-200 rounded-bl-sm')}>
+                  {msg.text}
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+
+          {isTyping && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex justify-start">
+              <div className="bg-[#1a1a1a] border border-white/5 p-4 rounded-2xl rounded-bl-sm flex gap-1 items-center">
+                <span className="w-2 h-2 bg-red-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                <span className="w-2 h-2 bg-red-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                <span className="w-2 h-2 bg-red-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+              </div>
+            </motion.div>
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+      </div>
+
+      {/* بخش پایین */}
+      <div className="p-4 pb-6 max-w-3xl mx-auto w-full z-20">
+        
+        {/* دکمه‌های پیشنهادی */}
+{quickReplies.length > 0 && !isTyping && (
+  <div className="flex flex-wrap gap-2 mb-4 justify-center">
+    {quickReplies.map((reply, idx) => {
+      let Icon = Zap;
+      if (reply.includes('آمار') || reply.includes('عملکرد')) Icon = BarChart2;
+      if (reply.includes('برنامه')) Icon = CalendarDays;
+      if (reply.includes('تست') || reply.includes('آزمون')) Icon = CheckSquare;
+      if (reply.includes('ضعف') || reply.includes('درس')) Icon = Target;
+
+      return (
+        <button
+          key={idx}
+          onClick={() => handleQuickReply(reply)}
+          className="flex items-center gap-2 bg-[#111] hover:bg-[#1a1a1a] text-gray-300 border border-white/10 px-4 py-2 rounded-full text-xs md:text-sm transition-all"
+        >
+          <Icon size={16} className="text-red-400" /> {reply}
+        </button>
+      );
+    })}
+  </div>
+)}
+
+        {/* باکس تایپ */}
+<form onSubmit={onSubmit} className="relative">
+  <div className="bg-[#111] border border-white/10 rounded-[2rem] p-2 flex items-center gap-2 shadow-lg">
+    
+    {/* دکمه افزودن (فوکوس روی تایپ) */}
+    <button 
+      type="button" 
+      onClick={() => inputRef.current?.focus()}
+      className="w-10 h-10 flex items-center justify-center bg-[#1a1a1a] text-gray-400 rounded-full hover:text-white transition-colors"
+    >
+      <Plus size={20} />
+    </button>
+    
+    {/* دکمه دستورات (ارسال سوال پیش‌فرض) */}
+    <button 
+      type="button" 
+      onClick={() => handleSend('چه کارهایی می‌تونی برام انجام بدی؟')}
+      className="hidden md:flex items-center gap-1 bg-transparent text-red-400 px-3 py-2 rounded-full text-sm font-medium hover:bg-white/5 transition-colors"
+    >
+      <Zap size={16} /> دستورات
+    </button>
+
+    {/* فیلد تایپ */}
+    <input
+      ref={inputRef}
+      type="text"
+      value={input}
+      onChange={e => setInput(e.target.value)}
+      placeholder={isListening ? 'در حال ضبط صدای شما...' : 'هر سوالی داری بپرس...'}
+      className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-sm px-2"
+    />
+
+    {/* دکمه میکروفون یا ارسال */}
+    {input.trim() ? (
+      <button type="submit" disabled={isTyping} className="w-10 h-10 flex items-center justify-center bg-gradient-to-r from-red-600 to-red-800 text-white rounded-full shadow-lg shadow-red-500/30 transition-all hover:scale-105 disabled:opacity-50">
+        <Send size={18} className="ml-1" />
+      </button>
+    ) : (
+      <button 
+        type="button" 
+        onClick={startListening}
+        className={"w-10 h-10 flex items-center justify-center rounded-full transition-colors " + (isListening ? "bg-red-500 text-white animate-pulse" : "bg-red-500/10 text-red-400 hover:bg-red-500/20")}
+      >
+        <Mic size={20} />
+      </button>
+    )}
+  </div>
+</form>
+      </div>
+    </div>
+  );
 }
+          
+          
