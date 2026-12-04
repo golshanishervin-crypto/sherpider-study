@@ -1,5 +1,5 @@
 import { useState, useEffect, lazy, Suspense, useTransition } from 'react'
-import { Menu, Bug, Smartphone, ShieldCheck, User, GraduationCap, ArrowLeft, BookOpen, Mail, Lock, HelpCircle, LogOut, Home, Clock, Calendar, ListTodo, Loader2, Layers, Award, Trophy, History, BarChart, Activity, Gamepad, CheckSquare } from 'lucide-react'
+import { Menu, Bug, Smartphone, ShieldCheck, User, GraduationCap, ArrowLeft, BookOpen, Mail, Lock, HelpCircle, LogOut, Home, Clock, Calendar, ListTodo, Loader2, Layers, Award, Trophy, History, BarChart, Activity, Gamepad, CheckSquare, Target } from 'lucide-react'
 import i18n from './lib/i18n'
 import { supabase } from './lib/supabase'
 import { Toaster } from 'sonner'
@@ -8,9 +8,11 @@ import ConfirmDialog from './components/ConfirmDialog'
 import EducationSelector from './components/EducationSelector'
 import MilesAI from './components/MilesAI'
 import { useTranslation } from 'react-i18next'
-import BottomNav from './components/BottomNav'
 import FloatingMiles from './components/FloatingMiles';
 import UniversityHub from './components/UniversityHub';
+import GlassNav from './components/GlassNav';
+import Missions from './pages/Missions';
+import AuthScreen from './components/AuthScreen';
 
 const HomeworkPage = lazy(() => import('./pages/Homework'))
 const ExamsPage = lazy(() => import('./pages/Exams'))
@@ -27,135 +29,7 @@ const FlashcardsPage = lazy(() => import('./pages/Flashcards'))
 const FocusGame = lazy(() => import('./pages/FocusGame'))
 const QuizzesPage = lazy(() => import('./pages/Quizzes'))
 
-function AuthScreen({ onLogin }: { onLogin: (user: any) => void }) {
-  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email')
-  const [name, setName] = useState('')
-  const [grade, setGrade] = useState('متوسطه دوم')
-  const [major, setMajor] = useState('علوم تجربی')
-  const [year, setYear] = useState('یازدهم')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [isRegister, setIsRegister] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [step, setStep] = useState(1)
-  const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState('')
-  const [isEducationOpen, setIsEducationOpen] = useState(false)
-
-
-  const handleEmailAuth = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-    setErrorMsg('')
-    try {
-      if (isRegister) {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name, grade, major, year, phone: email } } })
-        if (error) throw error
-        if (data.user) onLogin({ id: data.user.id, phone: data.user.email, name, grade, major, year })
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
-        if (data.user) {
-          const meta = data.user.user_metadata
-          onLogin({ id: data.user.id, phone: meta.phone || data.user.email, name: meta.name || 'کاربر', grade: meta.grade || 'متوسطه دوم', major: meta.major || 'علوم تجربی', year: meta.year || 'یازدهم' })
-        }
-      }
-    } catch (error: any) {
-      console.error(error)
-      if (error.message.includes("Invalid login")) setErrorMsg('ایمیل یا رمز عبور اشتباه است.')
-      else if (error.message.includes("already registered")) setErrorMsg('این ایمیل قبلاً ثبت‌نام کرده است.')
-      else if (error.message.includes("Email not confirmed")) setErrorMsg('ایمیل شما تایید نشده است.')
-      else setErrorMsg('خطا در ارتباط با سرور: ' + error.message)
-    } finally { setIsLoading(false) }
-  }
-
-  const handleSendCode = (e: React.FormEvent) => { e.preventDefault(); if (phone.length >= 10) setStep(2) }
-  const handleVerify = (e: React.FormEvent) => { 
-    e.preventDefault(); 
-    if (import.meta.env.DEV && otp === '1234') onLogin({ id: 'offline', phone, name, grade, major, year }) 
-    else alert('کد اشتباه است! (در نسخه نهایی این روش غیرفعال است)')
-  }
-return (
-  <div className="min-h-[100dvh] flex items-center justify-center p-4 relative overflow-hidden">
-    <Toaster position="top-center" richColors />
-    <div className="card max-w-md w-full p-6 md:p-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 z-10">
-      <div className="text-center space-y-2">
-        <div className="w-16 h-16 mx-auto rounded-full bg-primary/10 flex items-center justify-center mb-2"><Bug className="text-primary" size={32} /></div>
-        <h1 className="text-2xl font-bold text-ink dark:text-white">ورود به S p y r a</h1>
-      </div>
-      
-      <div className="flex bg-gray-100 dark:bg-neutral-800 p-1 rounded-full">
-        <button onClick={() => { setAuthMethod('email'); setErrorMsg(''); }} className={"flex-1 py-2 rounded-full font-medium transition-all text-sm " + (authMethod === 'email' ? 'bg-white dark:bg-neutral-700 shadow-sm text-primary' : 'text-gray-500')}>ورود با ایمیل</button>
-        <button onClick={() => { setAuthMethod('phone'); setErrorMsg(''); }} className={"flex-1 py-2 rounded-full font-medium transition-all text-sm " + (authMethod === 'phone' ? 'bg-white dark:bg-neutral-700 shadow-sm text-primary' : 'text-gray-500')}>ورود با موبایل</button>
-      </div>
-
-      {authMethod === 'email' && (
-        <form onSubmit={handleEmailAuth} className="space-y-4 animate-in fade-in">
-          {isRegister && (
-            <div className="space-y-3">
-              <div className="relative"><User className="absolute right-3 top-3 text-gray-400" size={20} /><input type="text" placeholder="نام و نام خانوادگی" value={name} onChange={e => setName(e.target.value)} className="w-full pl-4 pr-10 py-2 rounded-input border dark:bg-neutral-900 focus:ring-2 focus:ring-primary outline-none" required /></div>
-              
-              <div onClick={() => setIsEducationOpen(true)} className="cursor-pointer p-4 rounded-xl border-2 border-dashed border-primary/30 hover:border-primary bg-primary/5 transition-all flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500 mb-1">مقطع و رشته تحصیلی</p>
-                  <p className="font-bold text-sm text-ink dark:text-white">{grade} {major !== 'عمومی' && "- " + major} {year !== 'همه' && "(" + year + ")"}</p>
-                </div>
-                <div className="bg-primary text-white p-2 rounded-lg"><GraduationCap size={18} /></div>
-              </div>
-            </div>
-          )}
-          <div className="relative"><Mail className="absolute right-3 top-3 text-gray-400" size={20} /><input type="email" placeholder="ایمیل" value={email} onChange={e => setEmail(e.target.value)} className="w-full pl-4 pr-10 py-2 rounded-input border dark:bg-neutral-900 focus:ring-2 focus:ring-primary outline-none text-left" dir="ltr" required /></div>
-          <div className="relative"><Lock className="absolute right-3 top-3 text-gray-400" size={20} /><input type="password" placeholder="رمز عبور" value={password} onChange={e => setPassword(e.target.value)} className="w-full pl-4 pr-10 py-2 rounded-input border dark:bg-neutral-900 focus:ring-2 focus:ring-primary outline-none text-left" dir="ltr" required minLength={6} /></div>
-          {errorMsg && <p className="text-red-500 text-sm text-center font-bold">{errorMsg}</p>}
-          <button type="submit" disabled={isLoading} className="btn-primary w-full py-3 disabled:opacity-50">
-            {isLoading ? 'در حال پردازش...' : (isRegister ? 'ثبت‌نام' : 'ورود به برنامه')}{!isLoading && <ArrowLeft size={18} />}
-          </button>
-          <button type="button" onClick={() => { setIsRegister(!isRegister); setErrorMsg(''); }} className="w-full text-sm text-primary hover:underline text-center">
-            {isRegister ? 'حساب داری؟ وارد شو' : 'حساب نداری؟ همین الان ثبت‌نام کن'}
-          </button>
-        </form>
-      )}
-{authMethod === 'phone' && (
-          <div className="animate-in fade-in">
-            {step === 1 && (
-              <form onSubmit={handleSendCode} className="space-y-4">
-                <div className="relative"><Smartphone className="absolute right-3 top-3 text-gray-400" size={20} /><input type="tel" placeholder="۰۹۱۲۳۴۵۶۷۸۹" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full pl-4 pr-10 py-3 rounded-input border border-gray-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 focus:ring-2 focus:ring-primary outline-none" required dir="ltr" /></div>
-                <button type="submit" className="btn-primary w-full py-3">دریافت کد تأیید<ArrowLeft size={18} /></button>
-              </form>
-            )}
-            {step === 2 && (
-              <form onSubmit={handleVerify} className="space-y-4">
-                <div className="relative"><ShieldCheck className="absolute right-3 top-3 text-gray-400" size={20} /><input type="text" placeholder="کد ۴ رقمی (تست: 1234)" value={otp} onChange={(e) => setOtp(e.target.value)} className="w-full pl-4 pr-10 py-3 rounded-input border border-gray-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-center tracking-widest text-lg focus:ring-2 focus:ring-primary outline-none" required dir="ltr" maxLength={4} /></div>
-                <div className="relative"><User className="absolute right-3 top-3 text-gray-400" size={20} /><input type="text" placeholder="نام و نام خانوادگی" value={name} onChange={(e) => setName(e.target.value)} className="w-full pl-4 pr-10 py-3 rounded-input border border-gray-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 focus:ring-2 focus:ring-primary outline-none" required /></div>
-                
-                <div onClick={() => setIsEducationOpen(true)} className="cursor-pointer p-4 rounded-xl border-2 border-dashed border-primary/30 hover:border-primary bg-primary/5 transition-all flex items-center justify-between">
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">مقطع و رشته تحصیلی</p>
-                    <p className="font-bold text-sm text-ink dark:text-white">{grade} {major !== 'عمومی' && "- " + major} {year !== 'همه' && "(" + year + ")"}</p>
-                  </div>
-                  <div className="bg-primary text-white p-2 rounded-lg"><GraduationCap size={18} /></div>
-                </div>
-
-                <button type="submit" className="btn-primary w-full py-3">تأیید و ورود<ArrowLeft size={18} /></button>
-              </form>
-            )}
-          </div>
-        )}
-      </div>
-
-      {isEducationOpen && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <EducationSelector 
-            initialGrade={grade} initialMajor={major} initialYear={year}
-            onSave={(g, m, y) => { setGrade(g); setMajor(m); setYear(y); setIsEducationOpen(false); }}
-            onCancel={() => setIsEducationOpen(false)}
-          />
-        </div>
-      )}
-    </div>
-  )
-}
+  
 function MainApp({ user, setUser, onLogout }: { user: any, setUser: any, onLogout: () => void }) {
   const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -216,6 +90,7 @@ const isUniversityStudent = user?.grade?.includes('دانشگاه') || user?.lev
 const baseMenuItems = [
   { id: 'dashboard', label: 'nav.dashboard', icon: <Home /> },
   { id: 'timetable', label: 'nav.timetable', icon: <Calendar /> },
+  { id: 'missions', label: 'عملیات‌ها', icon: <Target /> },
   { id: 'timer', label: 'nav.timer', icon: <Clock /> },
   { id: 'stats', label: 'nav.stats', icon: <BarChart /> },
   { id: 'calendar', label: 'nav.calendar', icon: <Calendar /> },
@@ -246,14 +121,30 @@ const menuItems = [
 return (
   <div className="min-h-[100dvh] w-full relative overflow-hidden pb-24 md:pb-28">
     <Toaster position="top-center" richColors />
-    <header className="bg-white/50 dark:bg-neutral-900/50 backdrop-blur-lg shadow-sm sticky top-0 z-40 transition-colors border-b border-white/50 dark:border-white/10">
-      <div className="flex items-center justify-between p-4 max-w-5xl mx-auto">
-        <div className="flex items-center gap-2"><Bug className="text-primary" size={28} /><h1 className="text-xl font-bold text-primary dark:text-primary-500">S p y r a</h1></div>
-        <div className="flex items-center gap-3">
-          <button onClick={() => setIsMenuOpen(true)} className="hidden md:block p-2 rounded-input hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors text-ink dark:text-white"><Menu size={24} /></button>
-        </div>
-      </div>
-    </header>
+    {/* 👇 هدر برنامه (با دکمه منوی لپ‌تاپ) */}
+<header className="bg-white/70 dark:bg-[#0a0a0a]/70 backdrop-blur-xl sticky top-0 z-40 border-b border-gray-200 dark:border-white/10">
+  <div className="flex items-center justify-between p-4 max-w-7xl mx-auto">
+    
+    <div className="flex items-center gap-3">
+      {/* دکمه سه خط: فقط در لپ‌تاپ و تبلت دیده میشه */}
+      <button 
+        onClick={() => setIsMenuOpen(true)}
+        className="hidden md:flex items-center justify-center p-2 rounded-xl bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
+      >
+        <Menu size={24} className="text-gray-700 dark:text-gray-300" />
+      </button>
+      
+      <h1 className="text-xl font-black text-gray-800 dark:text-white flex items-center gap-2">
+        <Bug className="text-red-500" size={24} /> Spyra
+      </h1>
+    </div>
+    
+    <div className="flex items-center gap-2">
+      {/* اینجا می‌تونی دکمه‌های دیگه مثل دارک‌مود یا پروفایل رو بذاری */}
+    </div>
+    
+  </div>
+</header>
 
     <div className={"fixed inset-0 bg-black/60 z-[9999] transition-opacity duration-300 " + (isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={() => setIsMenuOpen(false)}>
       <div className={"absolute top-0 end-0 w-72 h-full bg-white/30 dark:bg-neutral-900/30 backdrop-blur-3xl border-s border-white/60 dark:border-neutral-700/50 shadow-[-20px_0_50px_rgba(0,0,0,0.1)] transition-transform duration-300 transform overflow-y-auto " + (isMenuOpen ? "translate-x-0" : "ltr:translate-x-full rtl:-translate-x-full")} onClick={e => e.stopPropagation()}>
@@ -294,6 +185,7 @@ return (
             <motion.div key={currentPage} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.3, ease: 'easeInOut' }}>
               {currentPage === 'dashboard' && <DashboardPage user={user} onNavigate={handleNav} />}
               {currentPage === 'timetable' && <TimetablePage user={user} />}
+              {currentPage === 'missions' && <Missions />}
               {currentPage === 'homework' && <HomeworkPage user={user} />}
               {currentPage === 'tasks' && <TasksPage user={user} />}
               {currentPage === 'exams' && <ExamsPage user={user} />}
@@ -326,17 +218,12 @@ return (
         </Suspense>
       </main>
 
-      <div className="md:hidden">
-  <BottomNav
-    active={currentPage}
-    onSelect={(id:string) => (id === 'menu' ? setIsMenuOpen(true) : handleNav(id))}
-    items={[
-      { id: 'dashboard', label: 'خانه', icon: <Home size={22} /> },
-      { id: 'homework', label: 'تکالیف', icon: <BookOpen size={22} /> },
-      { id: 'timer', label: 'تایمر', icon: <Clock size={22} /> },
-      { id: 'timetable', label: 'تقویم', icon: <Calendar size={22} /> },
-      { id: 'profile', label: 'پروفایل', icon: <User size={22} /> },
-    ]}
+  {/* 👇 منوی جدید شیشه‌ای */}
+<div className="md:hidden">
+  <GlassNav 
+    currentPage={currentPage} 
+    onNavigate={handleNav} 
+    user={user} 
   />
 </div>
       

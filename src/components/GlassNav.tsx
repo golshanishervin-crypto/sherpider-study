@@ -28,7 +28,7 @@ export default function GlassNav(props: Props) {
   // اسم پراپ‌ها انعطاف‌پذیره تا با BottomNav قدیمی هم جور باشه
   const cur: string = props.currentPage ?? props.current ?? props.activePage ?? props.page ?? props.active ?? 'dashboard';
   const go = (p: string) => {
-    const f = props.onNavigate ?? props.onChange ?? props.setCurrentPage ?? props.onTabChange ?? props.setPage;
+    const f = props.onNavigate?? props.onSelect ?? props.onChange ?? props.setCurrentPage ?? props.onTabChange ?? props.setPage;
     if (typeof f === 'function') f(p);
   };
   const isUni = readGrade(props.user).includes('دانشگاه');
@@ -46,6 +46,7 @@ export default function GlassNav(props: Props) {
   // بخش‌هایی که توی «بیشتر» میان (برای دانشگاه، تست‌زنی کنکور نشون داده نمی‌شه)
   const more = [
     { page: 'timetable', label: 'برنامه‌ی هفتگی', icon: Calendar },
+    { page: 'missions', label: 'عملیات‌ها', icon: Target },
     { page: 'exams', label: 'امتحانات', icon: Target },
     { page: 'tasks', label: 'کارها', icon: CheckSquare },
     ...(isUni ? [{ page: 'homework', label: 'تکالیف', icon: ListChecks }] : []),
@@ -102,7 +103,7 @@ export default function GlassNav(props: Props) {
     <>
       <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(env(safe-area-inset-bottom),8px)] pointer-events-none">
         <div ref={wrap} className="relative w-full max-w-md pointer-events-auto" style={{ height: H + BH }}>
-          <svg width={W} height={H + BH} className="absolute inset-0 overflow-visible" style={{ filter: 'drop-shadow(0 0 7px rgba(255,45,61,0.65))' }}>
+          <svg width={W} height={H + BH} className="absolute inset-0 overflow-visible pointer-events-none" style={{ filter: 'drop-shadow(0 0 7px rgba(255,45,61,0.65))' }}>
             <motion.path
               initial={false}
               animate={{ d }}
