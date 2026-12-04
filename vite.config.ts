@@ -21,8 +21,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister:null,
       manifest: {
-        name: 'Spyra',
-        short_name: 'Spyra',
+        name: 'S p y r a',
+        short_name: 'S p y r a',
         description: ' اکوسیستم هوشمند و عنکبوتی مطالعه',
         theme_color: '#E53935',
         background_color: '#ffffff',

@@ -1,73 +1,175 @@
-import { useState, useEffect } from 'react'
-import type { ReactNode } from 'react'
+import { useState, useLayoutEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Home, GraduationCap, ListChecks, Timer, BarChart3, LayoutGrid, Calendar, CalendarDays,
+  Target, CheckSquare, Activity, Layers, Gamepad2, HelpCircle, BookOpen, User, X
+} from 'lucide-react';
 
-export interface NavItem {
-  id: string
-  label: string
-  icon: ReactNode
-  badge?: boolean
-}
+// کلید صفحه‌ی دانشگاه (UniversityHub) توی App.tsx؛ اگه با اسم دیگه‌ای باز می‌شه، اینجا عوضش کن
+const UNI_PAGE = 'university';
 
-interface Props {
-  items: NavItem[]
-  active: string
-  onSelect: (id: string) => void
-}
+const H = 64;   // ارتفاع نوار
+const BH = 14;  // ارتفاع قوس بالای تب فعال
+const R = H / 2;
+const BW = 30;  // نصف عرض قوس
+const r1 = (n: number) => Math.round(n * 10) / 10;
 
-export default function BottomNav({ items, active, onSelect }: Props) {
-  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+type Props = { currentPage?: string; onNavigate?: (page: string) => void; user?: any; [k: string]: any };
+type Tab = { id: string; label: string; icon: typeof Home; pages: string[] };
 
-  useEffect(() => {
-    const handleFocusIn = (e: FocusEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
-        setIsKeyboardOpen(true);
-      }
+const readGrade = (u?: any): string => {
+  try {
+    const s = JSON.parse(localStorage.getItem('currentUser') || '{}');
+    return String(u?.grade ?? u?.user_metadata?.grade ?? s.grade ?? s.user_metadata?.grade ?? '');
+  } catch (e) { return String(u?.grade ?? ''); }
+};
+
+export default function GlassNav(props: Props) {
+  // اسم پراپ‌ها انعطاف‌پذیره تا با BottomNav قدیمی هم جور باشه
+  const cur: string = props.currentPage ?? props.current ?? props.activePage ?? props.page ?? props.active ?? 'dashboard';
+  const go = (p: string) => {
+    const f = props.onNavigate ?? props.onChange ?? props.setCurrentPage ?? props.onTabChange ?? props.setPage;
+    if (typeof f === 'function') f(p);
+  };
+  const isUni = readGrade(props.user).includes('دانشگاه');
+
+  const tabs: Tab[] = [
+    { id: 'home', label: 'خانه', icon: Home, pages: ['dashboard'] },
+    isUni
+      ? { id: 'study', label: 'دانشگاه', icon: GraduationCap, pages: [UNI_PAGE] }
+      : { id: 'study', label: 'تکالیف', icon: ListChecks, pages: ['homework', 'tasks'] },
+    { id: 'timer', label: 'تایمر', icon: Timer, pages: ['timer'] },
+    { id: 'stats', label: 'آمار', icon: BarChart3, pages: ['stats'] },
+    { id: 'more', label: 'بیشتر', icon: LayoutGrid, pages: [] },
+  ];
+
+  // بخش‌هایی که توی «بیشتر» میان (برای دانشگاه، تست‌زنی کنکور نشون داده نمی‌شه)
+  const more = [
+    { page: 'timetable', label: 'برنامه‌ی هفتگی', icon: Calendar },
+    { page: 'exams', label: 'امتحانات', icon: Target },
+    { page: 'tasks', label: 'کارها', icon: CheckSquare },
+    ...(isUni ? [{ page: 'homework', label: 'تکالیف', icon: ListChecks }] : []),
+    { page: 'calendar', label: 'تقویم', icon: CalendarDays },
+    { page: 'activities', label: 'فعالیت‌ها', icon: Activity },
+    { page: 'flashcards', label: 'فلش‌کارت', icon: Layers },
+    ...(isUni ? [] : [{ page: 'quizzes', label: 'تست‌زنی', icon: HelpCircle }]),
+    { page: 'game', label: 'بازی تمرکز', icon: Gamepad2 },
+    { page: 'guide', label: 'راهنما', icon: BookOpen },
+    { page: 'profile', label: 'پروفایل', icon: User },
+  ].filter(m => !(!isUni && m.page === 'tasks' && false));
+
+  const idx = tabs.findIndex(t => t.pages.includes(cur));
+  const active = idx === -1 ? tabs.length - 1 : idx;
+
+  const [open, setOpen] = useState(false);
+  const [geo, setGeo] = useState({ W: 360, cx: 180 });
+  const wrap = useRef<HTMLDivElement>(null);
+  const btns = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // موقعیت تب فعال رو اندازه می‌گیریم (برای راست‌چین هم درست کار می‌کنه)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = wrap.current, b = btns.current[active];
+      if (!w || !b) return;
+      const W = w.clientWidth, cx = b.offsetLeft + b.offsetWidth / 2;
+      setGeo(g => (g.W === W && Math.abs(g.cx - cx) < 0.5 ? g : { W, cx }));
     };
-    // به جای focusout، از blur روی خود المان استفاده می‌کنیم
-    const handleFocusOut = (e: FocusEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
-        // کمی تاخیر تا مطمئن بشیم کاربر روی دکمه دیگه‌ای کلیک نکرده
-        setTimeout(() => {
-          if (!['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) {
-            setIsKeyboardOpen(false);
-          }
-        }, 100);
-      }
-    };
-    document.addEventListener('focusin', handleFocusIn);
-    document.addEventListener('focusout', handleFocusOut);
-    return () => {
-      document.removeEventListener('focusin', handleFocusIn);
-      document.removeEventListener('focusout', handleFocusOut);
-    };
-  }, []);
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (wrap.current) ro.observe(wrap.current);
+    return () => ro.disconnect();
+  }, [active, isUni]);
+
+  const { W } = geo;
+  const c = Math.max(R + BW, Math.min(W - R - BW, geo.cx));
+  const y0 = BH, y1 = BH + H;
+  const d =
+    'M ' + r1(R) + ' ' + y0 +
+    ' L ' + r1(c - BW) + ' ' + y0 +
+    ' C ' + r1(c - BW + 14) + ' ' + y0 + ' ' + r1(c - BW + 10) + ' 0.8 ' + r1(c) + ' 0.8' +
+    ' C ' + r1(c + BW - 10) + ' 0.8 ' + r1(c + BW - 14) + ' ' + y0 + ' ' + r1(c + BW) + ' ' + y0 +
+    ' L ' + r1(W - R) + ' ' + y0 +
+    ' A ' + R + ' ' + R + ' 0 0 1 ' + r1(W - R) + ' ' + y1 +
+    ' L ' + r1(R) + ' ' + y1 +
+    ' A ' + R + ' ' + R + ' 0 0 1 ' + r1(R) + ' ' + y0 + ' Z';
+
+  const onTab = (t: Tab) => {
+    if (t.id === 'more') setOpen(true);
+    else go(t.pages[0]);
+  };
 
   return (
-    <div className={"fixed bottom-0 left-0 right-0 z-[90] flex justify-center w-full px-3 pb-3 transition-transform duration-300 " + (isKeyboardOpen ? 'translate-y-full opacity-0' : 'translate-y-0 opacity-100')}>
-      <nav 
-        className="w-full max-w-[460px] h-[56px] bg-white/95 dark:bg-[#0a0a0a]/95 backdrop-blur-xl border border-red-200 dark:border-red-900/40 shadow-[0_-8px_30px_rgba(226,54,54,0.15)] rounded-2xl flex items-center justify-around px-2" 
-        aria-label="ناوبری اصلی"
-      >
-        {items.map((it) => {
-          const on = it.id === active;
-          return (
-            <button
-              key={it.id}
-              type="button"
-              className={"relative flex flex-col items-center justify-center w-12 h-full transition-colors duration-300 " + (on ? 'text-red-500' : 'text-gray-400 dark:text-gray-500 hover:text-red-400')}
-              aria-label={it.label}
-              onClick={() => {
-                if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(8);
-                onSelect(it.id);
-              }}
-            >
-              {on && <span className="absolute top-0 w-8 h-[3px] bg-red-500 rounded-b-full shadow-[0_0_8px_rgba(226,54,54,0.8)]" />}
-              <span className={"transition-transform duration-300 " + (on ? '-translate-y-1 scale-110' : '')}>{it.icon}</span>
-              {it.badge && <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full shadow-[0_0_5px_rgba(226,54,54,1)]" />}
-            </button>
-          );
-        })}
-      </nav>
-    </div>
+    <>
+      <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(env(safe-area-inset-bottom),8px)] pointer-events-none">
+        <div ref={wrap} className="relative w-full max-w-md pointer-events-auto" style={{ height: H + BH }}>
+          <svg width={W} height={H + BH} className="absolute inset-0 overflow-visible" style={{ filter: 'drop-shadow(0 0 7px rgba(255,45,61,0.65))' }}>
+            <motion.path
+              initial={false}
+              animate={{ d }}
+              transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+              fill="rgba(12,12,14,0.9)"
+              stroke="#ff2d3d"
+              strokeWidth={1.6}
+            />
+          </svg>
+
+          <div className="absolute inset-x-0 bottom-0 flex px-[34px]" style={{ height: H }}>
+            {tabs.map((t, i) => {
+              const on = i === active;
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  ref={el => { btns.current[i] = el; }}
+                  onClick={() => onTab(t)}
+                  aria-label={t.label}
+                  className="flex-1 flex flex-col items-center justify-center gap-0.5 outline-none"
+                >
+                  <span className={'transition-all duration-300 ' + (on ? '-translate-y-2.5 text-white drop-shadow-[0_0_8px_rgba(255,45,61,0.95)]' : 'text-zinc-400')}>
+                    <Icon size={on ? 24 : 22} strokeWidth={on ? 2.4 : 2} />
+                  </span>
+                  <span className={'text-[10px] font-bold transition-all duration-300 ' + (on ? 'text-white -translate-y-1' : 'text-zinc-500')}>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div key="bd" className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
+        )}
+        {open && (
+          <motion.div
+            key="sheet"
+            className="fixed inset-x-0 bottom-0 z-[95] rounded-t-3xl bg-[#0b0b0d] border-t border-red-500/60 p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-[0_-10px_40px_rgba(255,45,61,0.25)]"
+            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+            transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+          >
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-white font-black text-lg">همه‌ی بخش‌ها</h3>
+              <button onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white p-1"><X size={24} /></button>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              {more.map(m => {
+                const Icon = m.icon;
+                const on = cur === m.page;
+                return (
+                  <button
+                    key={m.page}
+                    onClick={() => { setOpen(false); go(m.page); }}
+                    className={'flex flex-col items-center gap-2 rounded-2xl p-3 border transition-colors ' + (on ? 'border-red-500 bg-red-500/10 text-white' : 'border-white/10 bg-white/5 text-zinc-200 hover:border-red-500/60')}
+                    >
+                    <Icon size={24} className={on ? 'text-red-400' : 'text-white'} />
+                    <span className="text-xs font-bold text-center">{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

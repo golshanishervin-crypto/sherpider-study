@@ -128,7 +128,7 @@ const uniProjects = JSON.parse(localStorage.getItem('db_uni_projects') || '[]');
         </div>
         <div className="relative z-10 bg-white/20 backdrop-blur-md px-6 py-3 rounded-2xl border border-white/30 text-center cursor-pointer hover:bg-white/30 transition-colors" onClick={() => onNavigate('timetable')}>
           <p className="text-xs text-red-100 mb-1">{t('nav.timetable')}</p>
-          <p className="font-bold text-lg text-white">Spyra</p>
+          <p className="font-bold text-lg text-white">S p y r a</p>
         </div>
       </div>
 

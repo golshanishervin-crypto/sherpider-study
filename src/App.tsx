@@ -82,7 +82,7 @@ return (
     <div className="card max-w-md w-full p-6 md:p-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 z-10">
       <div className="text-center space-y-2">
         <div className="w-16 h-16 mx-auto rounded-full bg-primary/10 flex items-center justify-center mb-2"><Bug className="text-primary" size={32} /></div>
-        <h1 className="text-2xl font-bold text-ink dark:text-white">ورود به Spyra</h1>
+        <h1 className="text-2xl font-bold text-ink dark:text-white">ورود به S p y r a</h1>
       </div>
       
       <div className="flex bg-gray-100 dark:bg-neutral-800 p-1 rounded-full">
@@ -248,9 +248,9 @@ return (
     <Toaster position="top-center" richColors />
     <header className="bg-white/50 dark:bg-neutral-900/50 backdrop-blur-lg shadow-sm sticky top-0 z-40 transition-colors border-b border-white/50 dark:border-white/10">
       <div className="flex items-center justify-between p-4 max-w-5xl mx-auto">
-        <div className="flex items-center gap-2"><Bug className="text-primary" size={28} /><h1 className="text-xl font-bold text-primary dark:text-primary-500">Spyra</h1></div>
+        <div className="flex items-center gap-2"><Bug className="text-primary" size={28} /><h1 className="text-xl font-bold text-primary dark:text-primary-500">S p y r a</h1></div>
         <div className="flex items-center gap-3">
-          <button onClick={() => setIsMenuOpen(true)} className="p-2 rounded-input hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors text-ink dark:text-white"><Menu size={24} /></button>
+          <button onClick={() => setIsMenuOpen(true)} className="hidden md:block p-2 rounded-input hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors text-ink dark:text-white"><Menu size={24} /></button>
         </div>
       </div>
     </header>
@@ -329,7 +329,7 @@ return (
       <div className="md:hidden">
   <BottomNav
     active={currentPage}
-    onSelect={(id) => (id === 'menu' ? setIsMenuOpen(true) : handleNav(id))}
+    onSelect={(id:string) => (id === 'menu' ? setIsMenuOpen(true) : handleNav(id))}
     items={[
       { id: 'dashboard', label: 'خانه', icon: <Home size={22} /> },
       { id: 'homework', label: 'تکالیف', icon: <BookOpen size={22} /> },

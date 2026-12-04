@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Spyra</string>
-    <string name="title_activity_main">Spyra</string>
-    <string name="package_name">com.spyra</string>
-    <string name="custom_url_scheme">com.spyra</string>
+    <string name="app_name">S p y r a</string>
+    <string name="title_activity_main">S p y r a</string>
+    <string name="package_name">com.s p y r a</string>
+    <string name="custom_url_scheme">com.s p y r a</string>
 </resources>

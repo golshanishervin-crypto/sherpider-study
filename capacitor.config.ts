@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.Spyra',
-  appName: 'Spyra',
+  appId: 'com.S p y r a',
+  appName: 'S p y r a',
   webDir: 'dist'
 };
 

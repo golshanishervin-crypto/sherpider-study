@@ -2,15 +2,18 @@ import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, Star, Trash2, X, FileText, Image as ImageIcon,
-  Camera, Paperclip, Link2, ChevronLeft, ChevronRight
+  Camera, Paperclip, Link2, ChevronLeft, ChevronRight, Sparkles
 } from 'lucide-react';
+import type { QItem, Card, AiPack } from '../lib/miles/notesAI';
+import { buildQuiz, buildCards, buildSummary } from '../lib/miles/notesAI';
+import { logPractice } from '../lib/miles/insights';
 
 // ---------- انواع ----------
 type NFile = { id: string; name: string; type: string; size: number; starred?: boolean; pages?: number[]; blob?: Blob };
 type ExamRef = { key: string; title: string; date?: string };
 type Note = {
   id: string; title: string; course?: string; body?: string; starred?: boolean;
-  files: NFile[]; exam?: ExamRef | null; updated: number; desc?: string;
+  files: NFile[]; exam?: ExamRef | null; updated: number; desc?: string; ai?: AiPack;
 };
 type ExamOpt = { key: string; title: string; sub?: string; date?: string };
 
@@ -121,6 +124,13 @@ export default function NotesHub() {
   const [pageIn, setPageIn] = useState<Record<string, string>>({});
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState('');
+  const [study, setStudy] = useState<'quiz' | 'cards' | 'summary' | null>(null);
+  const [qi, setQi] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const [score, setScore] = useState(0);
+  const [deck, setDeck] = useState<number[]>([]);
+  const [flip, setFlip] = useState(false);
 
   useEffect(() => {
     setNotes(readList(NOTES_KEY).map((n: any) => ({
@@ -141,7 +151,7 @@ export default function NotesHub() {
   // ----- باز و بسته کردن ویرایشگر -----
   const closeEditor = () => {
     Object.values(urls).forEach(u => URL.revokeObjectURL(u));
-    setUrls({}); setDraft(null); setOriginal(null); setLightbox(null); setPageIn({});
+    setUrls({}); setDraft(null); setOriginal(null); setLightbox(null); setPageIn({}); setStudy(null);
   };
   const openNew = () => {
     setAllExams(loadExams());
@@ -158,6 +168,32 @@ export default function NotesHub() {
   };
   const upd = (patch: Partial<Note>) => setDraft(d => (d ? { ...d, ...patch } : d));
   const updFile = (id: string, patch: Partial<NFile>) => setDraft(d => (d ? { ...d, files: d.files.map(f => (f.id === id ? { ...f, ...patch } : f)) } : d));
+
+  // ----- هوش مصنوعی -----
+  const openStudy = (kind: 'quiz' | 'cards' | 'summary', pack?: AiPack) => {
+    const p: AiPack = pack || (draft && draft.ai) || {};
+    if (kind === 'quiz') { setQi(0); setPick(null); setScore(0); }
+    if (kind === 'cards') { setDeck((p.cards || []).map((_, i) => i)); setFlip(false); }
+    setStudy(kind);
+  };
+  const runAI = async (kind: 'quiz' | 'cards' | 'summary') => {
+    if (!draft) return;
+    const body = (draft.body || '').trim();
+    if (body.length < 40) { window.alert('اول چند خط یادداشت بنویس (حداقل ۴۰ حرف)؛ هوش مصنوعی از متن یادداشت کار می‌کنه.'); return; }
+    setAiBusy(kind);
+    try {
+      const ctx = 'درس: ' + (draft.course || 'نامشخص') + '\nعنوان: ' + draft.title + '\nمتن:\n' + body.slice(0, 6000);
+      const pack: AiPack = { ...(draft.ai || {}) };
+      if (kind === 'quiz') pack.quiz = await buildQuiz(ctx);
+      if (kind === 'cards') pack.cards = await buildCards(ctx);
+      if (kind === 'summary') pack.summary = await buildSummary(ctx);
+      setDraft(d => (d ? { ...d, ai: pack } : d));
+      openStudy(kind, pack);
+    } catch (e) {
+      window.alert('نشد. ممکنه اینترنت قطع یا هوش مصنوعی شلوغ باشه؛ چند لحظه بعد دوباره امتحان کن.');
+    }
+    setAiBusy('');
+  };
 
   // ----- فایل‌ها -----
   const addFiles = async (list: FileList | null) => {
@@ -240,6 +276,8 @@ export default function NotesHub() {
 
   const images = draft ? draft.files.filter(isImg) : [];
   const current = lightbox !== null ? images[lightbox] : undefined;
+  const quiz: QItem[] = (draft && draft.ai && draft.ai.quiz) || [];
+  const cards: Card[] = (draft && draft.ai && draft.ai.cards) || [];
 
   return (
     <div className="space-y-4 mt-2">
@@ -343,6 +381,23 @@ export default function NotesHub() {
               <div><label className="block text-sm mb-1 text-gray-500">یادداشت</label>
                 <textarea rows={6} value={draft.body || ''} onChange={e => upd({ body: e.target.value })} className={INP} placeholder="نکته‌ها و خلاصه‌ی درس رو اینجا بنویس..." /></div>
 
+              <div className="rounded-2xl border border-purple-200 dark:border-purple-500/30 bg-purple-50/60 dark:bg-purple-900/10 p-3 space-y-3">
+                <p className="text-sm font-bold text-purple-600 flex items-center gap-2"><Sparkles size={16} /> هوش مصنوعی روی یادداشت</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {([['quiz', 'ساخت تست'], ['cards', 'فلش‌کارت'], ['summary', 'خلاصه']] as const).map(([k, label]) => (
+                    <button key={k} onClick={() => runAI(k)} disabled={!!aiBusy} className="bg-purple-600 text-white rounded-xl py-2 text-sm font-bold disabled:opacity-50">{aiBusy === k ? 'صبر کن...' : label}</button>
+                  ))}
+                </div>
+                {(quiz.length > 0 || cards.length > 0 || !!(draft.ai && draft.ai.summary)) && (
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {quiz.length > 0 && <button onClick={() => openStudy('quiz')} className="bg-white dark:bg-white/10 text-purple-600 px-3 py-1.5 rounded-full border border-purple-200">مرور تست‌ها ({quiz.length})</button>}
+                    {cards.length > 0 && <button onClick={() => openStudy('cards')} className="bg-white dark:bg-white/10 text-purple-600 px-3 py-1.5 rounded-full border border-purple-200">مرور فلش‌کارت‌ها ({cards.length})</button>}
+                    {!!(draft.ai && draft.ai.summary) && <button onClick={() => openStudy('summary')} className="bg-white dark:bg-white/10 text-purple-600 px-3 py-1.5 rounded-full border border-purple-200">دیدن خلاصه</button>}
+                  </div>
+                )}
+                <p className="text-[11px] text-gray-400">فقط متن یادداشت خونده می‌شه، نه داخل PDF و عکس‌ها. بعد از ساخت، «ذخیره» رو بزن تا بمونه.</p>
+              </div>
+
               <div>
                 <label className="block text-sm mb-2 text-gray-500">فایل‌ها (PDF و عکس)</label>
                 <div className="flex gap-2">
@@ -401,6 +456,73 @@ export default function NotesHub() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* مرور هوشمند */}
+      {study && draft && (
+        <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#111] rounded-3xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto relative">
+            <button onClick={() => setStudy(null)} className="absolute top-4 left-4 text-gray-400"><X size={24} /></button>
+            <h3 className="text-lg font-bold mb-4 text-gray-800 dark:text-white">{study === 'quiz' ? 'تست' : study === 'cards' ? 'فلش‌کارت' : 'خلاصه'} · {draft.title}</h3>
+
+            {study === 'quiz' && (qi >= quiz.length ? (
+              <div className="text-center space-y-4">
+                <p className="text-5xl font-black text-blue-600">{score} از {quiz.length}</p>
+                <p className="text-gray-500">{score === quiz.length ? 'عالی! همه رو درست زدی 🎉' : 'یه بار دیگه مرور کن و دوباره امتحان کن.'}</p>
+                <button onClick={() => openStudy('quiz')} className="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold">دوباره</button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-400">سوال {qi + 1} از {quiz.length}</p>
+                <p className="font-bold text-gray-800 dark:text-white leading-8">{quiz[qi].q}</p>
+                {quiz[qi].options.map((o, i) => {
+                  const done = pick !== null;
+                  const cls = !done ? 'border-gray-200 dark:border-white/10 text-gray-800 dark:text-white'
+                    : i === quiz[qi].answer ? 'border-green-500 bg-green-500/10 text-green-600'
+                    : i === pick ? 'border-red-500 bg-red-500/10 text-red-500'
+                    : 'border-gray-200 dark:border-white/10 text-gray-400';
+                  return (
+                    <button key={i} disabled={done} onClick={() => { setPick(i); const ok = i === quiz[qi].answer; if (ok) setScore(sc => sc + 1); logPractice({ course: draft.course || '', noteId: draft.id, kind: 'quiz', ok, topic: quiz[qi].q }); }} className={'w-full text-right p-3 rounded-xl border-2 ' + cls}>{o}</button>
+                  );
+                })}
+                {pick !== null && (
+                  <>
+                    {quiz[qi].explain && <p className="text-sm text-gray-500 bg-gray-50 dark:bg-white/5 rounded-xl p-3">{quiz[qi].explain}</p>}
+                    <button onClick={() => { setQi(qi + 1); setPick(null); }} className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl">{qi + 1 < quiz.length ? 'بعدی' : 'نمایش نتیجه'}</button>
+                  </>
+                )}
+              </div>
+            ))}
+
+            {study === 'cards' && (deck.length === 0 ? (
+              <div className="text-center space-y-4">
+                <p className="text-xl font-bold text-gray-800 dark:text-white">همه‌ی کارت‌ها رو یاد گرفتی 🎉</p>
+                <button onClick={() => openStudy('cards')} className="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold">از اول</button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs text-gray-400">{deck.length} کارت مونده</p>
+                <div onClick={() => setFlip(!flip)} className={'min-h-[180px] rounded-2xl p-6 flex items-center justify-center text-center text-lg font-bold cursor-pointer transition-colors ' + (flip ? 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white' : 'bg-gray-50 dark:bg-white/5 border-2 border-dashed border-gray-300 dark:border-white/20 text-gray-800 dark:text-white')}>
+                  {flip ? cards[deck[0]].back : cards[deck[0]].front}
+                </div>
+                <p className="text-center text-xs text-gray-400">{flip ? 'جواب' : 'برای دیدن جواب روی کارت بزن'}</p>
+                {flip && (
+                  <div className="flex gap-3">
+                    <button onClick={() => { logPractice({ course: draft.course || '', noteId: draft.id, kind: 'card', ok: false, topic: cards[deck[0]].front }); setDeck(d => [...d.slice(1), d[0]]); setFlip(false); }} className="flex-1 bg-orange-100 text-orange-600 font-bold py-3 rounded-xl">نمی‌دونستم</button>
+                    <button onClick={() => { logPractice({ course: draft.course || '', noteId: draft.id, kind: 'card', ok: true, topic: cards[deck[0]].front }); setDeck(d => d.slice(1)); setFlip(false); }} className="flex-1 bg-green-100 text-green-700 font-bold py-3 rounded-xl">بلد بودم</button>
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {study === 'summary' && (
+              <div className="space-y-3">
+                <p className="text-gray-800 dark:text-white whitespace-pre-wrap leading-8 text-sm">{draft.ai && draft.ai.summary}</p>
+                <button onClick={() => { upd({ body: (draft.body || '') + '\n\n— خلاصه —\n' + ((draft.ai && draft.ai.summary) || '') }); setStudy(null); }} className="w-full bg-purple-600 text-white font-bold py-3 rounded-xl">افزودن خلاصه به یادداشت</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* نمایش بزرگ عکس */}
       {lightbox !== null && current && urls[current.id] && (
