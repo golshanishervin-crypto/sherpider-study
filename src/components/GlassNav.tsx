@@ -1,4 +1,5 @@
 import { useState, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home, GraduationCap, ListChecks, Timer, BarChart3, LayoutGrid, Calendar, CalendarDays,
@@ -28,7 +29,7 @@ export default function GlassNav(props: Props) {
   // اسم پراپ‌ها انعطاف‌پذیره تا با BottomNav قدیمی هم جور باشه
   const cur: string = props.currentPage ?? props.current ?? props.activePage ?? props.page ?? props.active ?? 'dashboard';
   const go = (p: string) => {
-    const f = props.onNavigate?? props.onSelect ?? props.onChange ?? props.setCurrentPage ?? props.onTabChange ?? props.setPage;
+    const f = props.onNavigate ?? props.onChange ?? props.setCurrentPage ?? props.onTabChange ?? props.setPage;
     if (typeof f === 'function') f(p);
   };
   const isUni = readGrade(props.user).includes('دانشگاه');
@@ -46,7 +47,6 @@ export default function GlassNav(props: Props) {
   // بخش‌هایی که توی «بیشتر» میان (برای دانشگاه، تست‌زنی کنکور نشون داده نمی‌شه)
   const more = [
     { page: 'timetable', label: 'برنامه‌ی هفتگی', icon: Calendar },
-    { page: 'missions', label: 'عملیات‌ها', icon: Target },
     { page: 'exams', label: 'امتحانات', icon: Target },
     { page: 'tasks', label: 'کارها', icon: CheckSquare },
     ...(isUni ? [{ page: 'homework', label: 'تکالیف', icon: ListChecks }] : []),
@@ -55,9 +55,18 @@ export default function GlassNav(props: Props) {
     { page: 'flashcards', label: 'فلش‌کارت', icon: Layers },
     ...(isUni ? [] : [{ page: 'quizzes', label: 'تست‌زنی', icon: HelpCircle }]),
     { page: 'game', label: 'بازی تمرکز', icon: Gamepad2 },
+    { page: 'missions', label: 'عملیات‌ها', icon: Target },
     { page: 'guide', label: 'راهنما', icon: BookOpen },
     { page: 'profile', label: 'پروفایل', icon: User },
-  ].filter(m => !(!isUni && m.page === 'tasks' && false));
+  ].filter(m => {
+    // 👇 فیلتر هوشمند: اگر دانشجو بود، تکالیف، امتحانات و عملیات‌ها رو نشون نده
+    if (isUni && (m.page === 'exams' || m.page === 'homework' || m.page === 'missions')) {
+      return false; // حذف شود
+    }
+    return true; // بقیه بمونن
+  });
+  
+
 
   const idx = tabs.findIndex(t => t.pages.includes(cur));
   const active = idx === -1 ? tabs.length - 1 : idx;
@@ -103,12 +112,12 @@ export default function GlassNav(props: Props) {
     <>
       <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(env(safe-area-inset-bottom),8px)] pointer-events-none">
         <div ref={wrap} className="relative w-full max-w-md pointer-events-auto" style={{ height: H + BH }}>
-          <svg width={W} height={H + BH} className="absolute inset-0 overflow-visible pointer-events-none" style={{ filter: 'drop-shadow(0 0 7px rgba(255,45,61,0.65))' }}>
+          <svg width={W} height={H + BH} className="absolute inset-0 overflow-visible drop-shadow-[0_0_5px_rgba(255,45,61,0.4)] dark:drop-shadow-[0_0_8px_rgba(255,45,61,0.7)]">
             <motion.path
               initial={false}
               animate={{ d }}
               transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-              fill="rgba(12,12,14,0.9)"
+              className="fill-white/95 dark:fill-[#0c0c0e]/90"
               stroke="#ff2d3d"
               strokeWidth={1.6}
             />
@@ -126,10 +135,10 @@ export default function GlassNav(props: Props) {
                   aria-label={t.label}
                   className="flex-1 flex flex-col items-center justify-center gap-0.5 outline-none"
                 >
-                  <span className={'transition-all duration-300 ' + (on ? '-translate-y-2.5 text-white drop-shadow-[0_0_8px_rgba(255,45,61,0.95)]' : 'text-zinc-400')}>
+                  <span className={'transition-all duration-300 ' + (on ? '-translate-y-2.5 text-red-600 dark:text-white drop-shadow-[0_0_8px_rgba(255,45,61,0.6)]' : 'text-zinc-500 dark:text-zinc-400')}>
                     <Icon size={on ? 24 : 22} strokeWidth={on ? 2.4 : 2} />
                   </span>
-                  <span className={'text-[10px] font-bold transition-all duration-300 ' + (on ? 'text-white -translate-y-1' : 'text-zinc-500')}>{t.label}</span>
+                  <span className={'text-[10px] font-bold transition-all duration-300 ' + (on ? 'text-red-600 dark:text-white -translate-y-1' : 'text-zinc-500')}>{t.label}</span>
                 </button>
               );
             })}
@@ -137,6 +146,7 @@ export default function GlassNav(props: Props) {
         </div>
       </div>
 
+      {createPortal(
       <AnimatePresence>
         {open && (
           <motion.div key="bd" className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
@@ -144,13 +154,13 @@ export default function GlassNav(props: Props) {
         {open && (
           <motion.div
             key="sheet"
-            className="fixed inset-x-0 bottom-0 z-[95] rounded-t-3xl bg-[#0b0b0d] border-t border-red-500/60 p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-[0_-10px_40px_rgba(255,45,61,0.25)]"
+            className="fixed inset-x-0 bottom-0 z-[95] rounded-t-3xl bg-white dark:bg-[#0b0b0d] border-t border-red-500/60 p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-[0_-10px_40px_rgba(255,45,61,0.25)]"
             initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 260 }}
           >
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-white font-black text-lg">همه‌ی بخش‌ها</h3>
-              <button onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white p-1"><X size={24} /></button>
+              <h3 className="text-gray-900 dark:text-white font-black text-lg">همه‌ی بخش‌ها</h3>
+              <button onClick={() => setOpen(false)} className="text-zinc-500 hover:text-gray-900 dark:hover:text-white p-1"><X size={24} /></button>
             </div>
             <div className="grid grid-cols-3 gap-3">
               {more.map(m => {
@@ -160,9 +170,9 @@ export default function GlassNav(props: Props) {
                   <button
                     key={m.page}
                     onClick={() => { setOpen(false); go(m.page); }}
-                    className={'flex flex-col items-center gap-2 rounded-2xl p-3 border transition-colors ' + (on ? 'border-red-500 bg-red-500/10 text-white' : 'border-white/10 bg-white/5 text-zinc-200 hover:border-red-500/60')}
-                    >
-                    <Icon size={24} className={on ? 'text-red-400' : 'text-white'} />
+                    className={'flex flex-col items-center gap-2 rounded-2xl p-3 border transition-colors ' + (on ? 'border-red-500 bg-red-500/10 text-gray-900 dark:text-white' : 'border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 text-gray-800 dark:text-zinc-200 hover:border-red-500/60')}
+                  >
+                    <Icon size={24} className={on ? 'text-red-500' : 'text-gray-700 dark:text-white'} />
                     <span className="text-xs font-bold text-center">{m.label}</span>
                   </button>
                 );
@@ -170,7 +180,9 @@ export default function GlassNav(props: Props) {
             </div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body
+      )}
     </>
   );
 }

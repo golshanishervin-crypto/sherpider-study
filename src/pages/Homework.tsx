@@ -5,6 +5,7 @@ import { Plus, CheckCircle, Clock, Trash2, Loader2 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import JalaliDateInput from '../components/JalaliDateInput';
+import { scheduleDeadlineNotifications } from '../lib/notifications';
 
 export default function HomeworkPage({ user }: { user: any }) {
   const [isAdding, setIsAdding] = useState(false)
@@ -26,25 +27,52 @@ export default function HomeworkPage({ user }: { user: any }) {
   useEffect(() => { if (user.id) fetchHomeworks() }, [user.id])
 
 const handleAdd = async (e: React.FormEvent) => {
-  e.preventDefault()
-  if (!title) return
-  
-  // 🌟 چک کردن ارور و نمایش دقیق اون
-  const { error } = await supabase.from('homework').insert([{ 
-    user_id: user.id, title, subject, priority, due_date: new Date(dueDate).toISOString(), status: 'pending' 
-  }])
-  
-  if (!error) { 
-    setTitle(''); 
-    setIsAdding(false); 
-    fetchHomeworks(); 
-    toast.success('تکلیف ذخیره شد! ✅') 
-  } else {
-    console.error("خطای دیتابیس:", error) 
-    toast.error('خطای دیتابیس: ' + error.message) // این خط دقیقا میگه مشکل چیه
-  }
-}
+  e.preventDefault();
+  if (!title) return;
 
+  // ⚠️ نکته: اگر اسم متغیر تاریخ تو چیز دیگه‌ایه (مثلاً dueDate)، اینجا عوضش کن
+  const hwDate = dueDate; 
+
+  try {
+    // ۱. ذخیره در دیتابیس (کدهای خودت)
+    const { error } = await supabase.from('homework').insert([{ 
+      user_id: user.id, 
+      title, 
+      subject, 
+      priority, 
+      due_date: new Date(hwDate).toISOString(), 
+      status: 'pending' 
+    }]);
+
+    // اگر دیتابیس ارور داد، متوقف میشیم
+    if (error) throw error;
+
+    // ۲. ساختن آبجکت برای اعلان
+    const newHw = { 
+      id: Date.now().toString(), 
+      title, 
+      dueDate: hwDate 
+    };
+
+    // ۳. تنظیم اعلان
+    if (newHw.dueDate) {
+      scheduleDeadlineNotifications(newHw.id, newHw.title, 'تکلیف', newHw.dueDate);
+    }
+
+    // ۴. آپدیت لیست و بستن فرم
+    setTitle('');
+    setIsAdding(false);
+    
+    // 👇 اگر اسم تابعی که لیست رو لود میکنه چیز دیگه‌ایه (مثل loadData یا fetchHw)، اینجا بذارش
+    if (typeof fetchHomeworks === 'function') fetchHomeworks(); 
+
+  } catch (err) {
+    // ۵. مدیریت خطا
+    console.error("خطا در ثبت تکلیف:", err);
+  }
+};
+  
+  
   const toggleStatus = async (id: string, currentStatus: string) => {
     await supabase.from('homework').update({ status: currentStatus === 'pending' ? 'completed' : 'pending' }).eq('id', id)
     fetchHomeworks()

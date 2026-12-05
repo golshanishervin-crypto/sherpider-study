@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, Star, Trash2, X, FileText, Image as ImageIcon,
@@ -352,6 +353,7 @@ export default function NotesHub() {
       </div>
 
       {/* ویرایشگر */}
+      {createPortal(
       <AnimatePresence>
         {draft && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -455,10 +457,12 @@ export default function NotesHub() {
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body
+      )}
 
       {/* مرور هوشمند */}
-      {study && draft && (
+      {study && draft && createPortal(
         <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#111] rounded-3xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto relative">
             <button onClick={() => setStudy(null)} className="absolute top-4 left-4 text-gray-400"><X size={24} /></button>
@@ -522,10 +526,10 @@ export default function NotesHub() {
             )}
           </div>
         </div>
-      )}
+      , document.body)}
 
       {/* نمایش بزرگ عکس */}
-      {lightbox !== null && current && urls[current.id] && (
+      {lightbox !== null && current && urls[current.id] && createPortal(
         <div className="fixed inset-0 z-[110] bg-black/95 flex items-center justify-center">
           <button onClick={() => setLightbox(null)} className="absolute top-4 left-4 text-white p-2"><X size={28} /></button>
           <button onClick={() => updFile(current.id, { starred: !current.starred })} className={'absolute top-4 right-4 p-2 ' + (current.starred ? 'text-yellow-400' : 'text-white')}>
@@ -536,7 +540,7 @@ export default function NotesHub() {
           {lightbox < images.length - 1 && <button onClick={() => setLightbox(lightbox + 1)} className="absolute left-2 text-white p-3 bg-white/10 rounded-full"><ChevronLeft size={28} /></button>}
           <p className="absolute bottom-6 text-white/70 text-sm">{lightbox + 1} از {images.length}</p>
         </div>
-      )}
+      , document.body)}
     </div>
   );
 }

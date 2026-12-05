@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotesHub from './NotesHub';
 import {
   BookOpen, Plus, Trash2, User, Hash, X, FileText, FlaskConical, Briefcase,
-  Search, Calculator, Target, BookMarked, AlertTriangle, Award
+  Search, Calculator, Target, BookMarked, AlertTriangle, Award, CheckCircle2
 } from 'lucide-react';
+import { scheduleDeadlineNotifications } from '../lib/notifications';
 
-type Coll = 'courses' | 'exams' | 'notes' | 'practicals' | 'projects' | 'research';
+type Coll = 'courses' | 'exams' | 'notes' | 'practicals' | 'projects' | 'research' | 'missions' ;
 type TabType = Coll | 'units' | 'gpa';
 
 // مقادیر معمول دانشگاه‌ها؛ اگر دانشگاه تو فرق داره، اینجا عوضشون کن
@@ -103,18 +105,20 @@ const EmptyState = ({ text }: { text: string }) => (
 // ---------- کامپوننت اصلی ----------
 export default function UniversityHub() {
   const [activeTab, setActiveTab] = useState<TabType>('courses');
-  const [db, setDb] = useState<Record<Coll, any[]>>({ courses: [], exams: [], notes: [], practicals: [], projects: [], research: [] });
+  const [db, setDb] = useState<Record<Coll, any[]>>({ courses: [], exams: [], notes: [], practicals: [], projects: [], research: [], missions:[] });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState<any>({});
   const [termFilter, setTermFilter] = useState('همه');
   const [target, setTarget] = useState('17');
   const [nextUnits, setNextUnits] = useState('15');
+  const [missions, setMissions] = useState<any[]>([]);
 
   useEffect(() => {
     setDb({
       courses: read('courses').map(normCourse),
       exams: read('exams'), notes: read('notes'),
       practicals: read('practicals'), projects: read('projects'), research: read('research'),
+      missions: read('missions')
     });
   }, []);
 
@@ -130,13 +134,36 @@ export default function UniversityHub() {
   };
 
   const handleAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    const c = activeTab as Coll;
-    const item = { ...formData, id: Date.now().toString() };
-    if (c === 'courses') item.units = Number(item.units) || 3;
-    save(c, [...db[c], item]);
-    setIsModalOpen(false);
-  };
+  e.preventDefault();
+  const c = activeTab as Coll;
+  const item = { ...formData, id: Date.now().toString() };
+  
+  if (c === 'courses') item.units = Number(item.units) || 3;
+  
+  // ۱. ذخیره در دیتابیس (کد قبلی خودت)
+  save(c, [...db[c], item]);
+  setIsModalOpen(false);
+
+  // ۲. تنظیم اعلان‌ها (کد جدید)
+  if (c === 'exams') {
+    // دقت کن که اسم فیلد تاریخ توی فرم امتحاناتت دقیقاً date باشه
+    const examDate = item.date || item.examDate; 
+    if (examDate) {
+      scheduleDeadlineNotifications(item.id, item.title, 'امتحان', examDate);
+    }
+  } 
+  else if (c === 'projects') {
+    // دقت کن که اسم فیلد تاریخ توی فرم پروژه‌هات دقیقاً deadline باشه
+    const projectDeadline = item.deadline || item.date;
+    if (projectDeadline) {
+      scheduleDeadlineNotifications(item.id, item.title, 'پروژه', projectDeadline);
+    }
+  }
+  else if (c === 'missions') {
+  const missionTasks = item.tasks ? item.tasks.split(',').map((t: string) => ({ id: Date.now() + Math.random(), text: t.trim(), done: false })) : [];
+  save(c, [...db[c], { ...item, tasks: missionTasks }]);
+}
+};
 
   const handleDelete = (id: string) => {
     const c = activeTab as Coll;
@@ -173,6 +200,7 @@ export default function UniversityHub() {
 
   const nU = Number(nextUnits), tG = Number(target);
   const need = nU > 0 ? (tG * (sumUnits(graded) + nU) - points(graded)) / nU : null;
+
   const tabs = [
     { id: 'courses', label: 'دروس', icon: <BookOpen size={18} /> },
     { id: 'units', label: 'واحدهای ترم', icon: <Hash size={18} /> },
@@ -182,6 +210,7 @@ export default function UniversityHub() {
     { id: 'practicals', label: 'کارهای عملی', icon: <FlaskConical size={18} /> },
     { id: 'projects', label: 'پروژه‌ها', icon: <Briefcase size={18} /> },
     { id: 'research', label: 'تحقیق‌ها', icon: <Search size={18} /> },
+    { id: 'missions', label: 'مأموریت‌ها', icon: <CheckCircle2 size={18} /> },
   ];
 
   const isGeneric = activeTab in CARDS && activeTab !== 'notes';
@@ -190,9 +219,24 @@ export default function UniversityHub() {
   const sortedExams = [...db.exams].sort((a, b) => sortKey(daysLeft(a.date)) - sortKey(daysLeft(b.date)));
   const shownCourses = db.courses.filter(c => termFilter === 'همه' || c.term === termFilter);
   const titleKey = activeTab === 'courses' ? 'name' : 'title';
+const toggleMissionTask = (missionId: string, taskId: number) => {
+  const updatedMissions = db.missions.map((m: any) => {
+    if (m.id === missionId) {
+      return { ...m, tasks: m.tasks.map((t: any) => t.id === taskId ? { ...t, done: !t.done } : t) };
+    }
+    return m;
+  });
+  save('missions' as Coll, updatedMissions);
+};
+
+const getMissionProgress = (mission: any) => {
+  if (!mission.tasks || mission.tasks.length === 0) return 0;
+  const done = mission.tasks.filter((t: any) => t.done).length;
+  return Math.round((done / mission.tasks.length) * 100);
+};
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 pb-24 relative z-10">
+    <div className="space-y-6 animate-in fade-in duration-500 pb-32 relative z-10">
       {/* هدر */}
       <div className="bg-gradient-to-l from-blue-900 to-indigo-900 p-8 rounded-3xl shadow-xl text-white relative overflow-hidden">
         <h1 className="text-3xl font-black mb-2 flex items-center gap-3 relative z-10">
@@ -380,8 +424,42 @@ export default function UniversityHub() {
           </div>
         )) : <EmptyState text={cfg.empty} />)}
       </div>
-{activeTab === 'notes' && <NotesHub />}
+
+      {activeTab === 'notes' && <NotesHub />}
+
+{activeTab === 'missions' && (db.missions?.length > 0 ? db.missions.map((mission: any) => {
+  const progress = getMissionProgress(mission);
+  return (
+  <div key={mission.id} className="bg-white/70 dark:bg-[#0a0a0a]/80 backdrop-blur-md p-6 rounded-3xl border border-gray-200 dark:border-white/10 shadow-sm relative overflow-hidden">
+    <div className="absolute top-0 left-0 w-full h-1 bg-gray-200 dark:bg-gray-800">
+      <div className="h-full bg-gradient-to-r from-blue-500 to-teal-500 transition-all duration-500" style={{ width: progress + '%' }}></div>
+    </div>
+    <div className="flex justify-between items-start mb-4 mt-2">
+      <div>
+        <h3 className="text-lg font-black text-gray-800 dark:text-white mb-1">{mission.title}</h3>
+        <p className="text-sm text-gray-500 flex items-center gap-1"><Target size={14} className="text-blue-500"/> {mission.goal}</p>
+      </div>
+      <button onClick={() => handleDelete(mission.id)} className="text-gray-400 hover:text-red-500 transition-colors p-1"><Trash2 size={18} /></button>
+    </div>
+    <div className="space-y-2 mb-4">
+      {mission.tasks && mission.tasks.map((task: any) => (
+        <div key={task.id} onClick={() => toggleMissionTask(mission.id, task.id)} className={'flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all ' + (task.done ? 'bg-green-50 dark:bg-green-900/20 text-gray-400 line-through' : 'bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10')}>
+          <div className={'w-5 h-5 rounded-md flex items-center justify-center border-2 transition-colors ' + (task.done ? 'bg-green-500 border-green-500' : 'border-gray-300 dark:border-gray-600')}>
+            {task.done && <CheckCircle2 size={14} className="text-white" />}
+          </div>
+          <span className="text-sm font-medium">{task.text}</span>
+        </div>
+      ))}
+    </div>
+    <div className="flex justify-between items-center text-xs font-bold text-gray-500 dark:text-gray-400 mt-4 border-t border-gray-100 dark:border-white/5 pt-3">
+      <span>{progress}% تکمیل شده</span>
+      {progress === 100 && <span className="text-green-500 flex items-center gap-1"><CheckCircle2 size={14} /> مأموریت موفق!</span>}
+    </div>
+  </div>
+)}) : <EmptyState text="هنوز مأموریتی تعریف نکردی." />)}
+
       {/* مودال افزودن */}
+      {createPortal(
       <AnimatePresence>
         {isModalOpen && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
@@ -400,12 +478,18 @@ export default function UniversityHub() {
                 </>)}
 
                 {activeTab === 'exams' && (<>
-                <Field label="نام درس"><input type="text" required value={formData.course || ''} onChange={e => set('course', e.target.value)} className={INP} /></Field>
+                  <Field label="نام درس"><input type="text" required value={formData.course || ''} onChange={e => set('course', e.target.value)} className={INP} /></Field>
                   <div className="flex gap-4">
                     <Field label="تاریخ (شمسی)"><input type="text" placeholder="1405/10/15" value={formData.date || ''} onChange={e => set('date', e.target.value)} className={INP} /></Field>
                     <Field label="ساعت"><input type="text" placeholder="10:00" value={formData.time || ''} onChange={e => set('time', e.target.value)} className={INP} /></Field>
                   </div>
                 </>)}
+                {activeTab === 'missions' && (
+  <>
+    <div><label className="block text-sm mb-1 text-gray-500">هدف اصلی</label><input type="text" required value={formData.goal || ''} onChange={e => set('goal',e.target.value)} className="w-full bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-white/10 rounded-xl p-3 focus:border-blue-500 outline-none text-gray-800 dark:text-white" placeholder="مثلاً: تموم کردن پایان‌نامه" /></div>
+    <div><label className="block text-sm mb-1 text-gray-500">مأموریت‌های کوچک (با کاما جدا کنید)</label><input type="text" required value={formData.tasks || ''} onChange={e => set('tasks', e.target.value)} className="w-full bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-white/10 rounded-xl p-3 focus:border-blue-500 outline-none text-gray-800 dark:text-white" placeholder="خواندن ۳ مقاله، نوشتن فصل ۱، ..." /></div>
+  </>
+)}
 
                 {isGeneric && (<>
                   <Field label="نام درس مرتبط"><input type="text" value={formData.course || ''} onChange={e => set('course', e.target.value)} className={INP} /></Field>
@@ -421,7 +505,9 @@ export default function UniversityHub() {
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }

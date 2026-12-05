@@ -1,60 +1,156 @@
-import { useState, useEffect } from 'react'
-import { supabase } from '../lib/supabase'
-import { Calendar } from 'react-multi-date-picker'
-import DateObject from 'react-date-object'
-import persian from 'react-date-object/calendars/persian'
-import persian_fa from 'react-date-object/locales/persian_fa'
-import { BookOpen, Calendar as CalIcon, Clock, Users } from 'lucide-react'
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, BookOpen, Target, Briefcase, Search, FlaskConical } from 'lucide-react';
 
-export default function CalendarPage({ user }: { user: any }) {
-  const [selectedDate, setSelectedDate] = useState<any>(new DateObject())
-  const selectedDateStr = selectedDate ? selectedDate.toDate().toISOString().slice(0, 10) : ''
-  const [events, setEvents] = useState<any>({ hw: [], ex: [], ss: [], act: [] })
+// تابع تبدیل تاریخ به شمسی
+const toJalali = (dateStr: string) => {
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return new Intl.DateTimeFormat('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }).format(d);
+  } catch (e) { return dateStr; }
+};
+
+export default function CalendarPage({ user }: { user?: any }) {
+  const [events, setEvents] = useState<any[]>([]);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
+
+  // تشخیص دانشجو بودن
+  const isUni = user?.grade?.includes('دانشگاه') || user?.level?.includes('دانشگاه') || false;
 
   useEffect(() => {
-    const fetchEvents = async () => {
-      const { data: hw } = await supabase.from('homework').select('*').eq('user_id', user.id).gte('due_date', selectedDateStr + 'T00:00:00').lte('due_date', selectedDateStr + 'T23:59:59')
-      const { data: ex } = await supabase.from('exams').select('*').eq('user_id', user.id).gte('exam_date', selectedDateStr + 'T00:00:00').lte('exam_date', selectedDateStr + 'T23:59:59')
-      const { data: ss } = await supabase.from('study_sessions').select('*').eq('user_id', user.id).gte('date', selectedDateStr + 'T00:00:00').lte('date', selectedDateStr + 'T23:59:59')
-      const { data: act } = await supabase.from('activities').select('*').eq('user_id', user.id).eq('date', selectedDateStr)
-      setEvents({ hw: hw || [], ex: ex || [], ss: ss || [], act: act || [] })
-    }
-    if (user.id) fetchEvents()
-  }, [user.id, selectedDateStr])
+    const allEvents: any[] = [];
 
-  const totalStudyMins = events.ss.reduce((sum: number, s: any) => sum + s.duration_minutes, 0)
+    if (isUni) {
+      // 🎓 لود کردن رویدادهای دانشگاه
+      
+      // ۱. امتحانات دانشگاه
+      const uniExams = JSON.parse(localStorage.getItem('db_uni_exams') || '[]');
+      uniExams.forEach((e: any) => {
+        if (e.date) allEvents.push({ id: e.id, title: e.title, type: 'امتحان دانشگاه', date: e.date, color: 'text-orange-500', bg: 'bg-orange-50 dark:bg-orange-500/20', icon: Target });
+      });
+
+      // ۲. پروژه‌های دانشگاه
+      const uniProjects = JSON.parse(localStorage.getItem('db_uni_projects') || '[]');
+      uniProjects.forEach((p: any) => {
+        if (p.deadline) allEvents.push({ id: p.id, title: p.title, type: 'ددلاین پروژه', date: p.deadline, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/20', icon: Briefcase });
+      });
+
+      // ۳. تحقیق‌ها
+      const uniResearch = JSON.parse(localStorage.getItem('db_uni_research') || '[]');
+      uniResearch.forEach((r: any) => {
+        if (r.deadline) allEvents.push({ id: r.id, title: r.title, type: 'ددلاین تحقیق', date: r.deadline, color: 'text-purple-500', bg: 'bg-purple-50 dark:bg-purple-500/20', icon: Search });
+      });
+
+    } else {
+      // 🏫 لود کردن رویدادهای مدرسه
+      
+      // ۱. تکالیف
+      const homeworks = JSON.parse(localStorage.getItem('db_homework') || '[]');
+      homeworks.forEach((h: any) => {
+        const d = h.dueDate || h.date;
+        if (d) allEvents.push({ id: h.id, title: h.title, type: 'مهلت تکلیف', date: d, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/20', icon: BookOpen });
+      });
+
+      // ۲. امتحانات مدرسه
+      const exams = JSON.parse(localStorage.getItem('db_exams') || '[]');
+      exams.forEach((e: any) => {
+        const d = e.examDate || e.date;
+        if (d) allEvents.push({ id: e.id, title: e.title, type: 'امتحان', date: d, color: 'text-orange-500', bg: 'bg-orange-50 dark:bg-orange-500/20', icon: Target });
+      });
+    }
+
+    // مرتب‌سازی بر اساس تاریخ
+    allEvents.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    setEvents(allEvents);
+  }, [isUni]);
+
+  // فیلتر کردن رویدادهای امروز یا آینده
+  const upcomingEvents = events.filter(e => new Date(e.date).getTime() >= new Date().setHours(0,0,0,0));
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      <h2 className="text-2xl font-bold">تقویم من 📅</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="card flex justify-center items-center p-4 bg-white dark:bg-neutral-900 shadow-lg">
-          <Calendar value={selectedDate} onChange={setSelectedDate} calendar={persian} locale={persian_fa} className="bg-transparent border-none text-ink dark:text-white" />
+    <div className="space-y-6 animate-in fade-in duration-500 pb-24 relative z-10 max-w-4xl mx-auto">
+      
+      {/* هدر تقویم */}
+      <div className="bg-white/70 dark:bg-[#0a0a0a]/70 backdrop-blur-md p-6 rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-black text-gray-800 dark:text-white flex items-center gap-2">
+            <CalendarIcon className="text-red-500" /> تقویم {isUni ? 'دانشگاهی' : 'تحصیلی'}
+          </h1>
+          <p className="text-sm text-gray-500 mt-1">
+            {isUni ? 'مدیریت امتحانات، پروژه‌ها و ددلاین‌های دانشگاه' : 'مدیریت تکالیف و امتحانات مدرسه'}
+          </p>
         </div>
-        <div className="space-y-4">
-          <div className="card bg-primary/5 border-primary/20">
-            <h3 className="font-bold text-lg mb-2 text-primary">رویدادهای {selectedDate ? selectedDate.format('dddd، DD MMMM YYYY') : 'امروز'}</h3>
-            <p className="text-sm text-gray-500">مجموع مطالعه این روز: <span className="font-bold text-primary">{totalStudyMins} دقیقه</span></p>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        {/* بخش تقویم ماهانه (سمت راست) */}
+        <div className="bg-white/70 dark:bg-[#0a0a0a]/70 backdrop-blur-md p-6 rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-lg font-bold text-gray-800 dark:text-white">تقویم ماهانه</h2>
+            <div className="flex gap-2">
+              <button onClick={() => setCurrentMonth(m => m - 1)} className="p-2 bg-gray-100 dark:bg-white/5 rounded-xl hover:text-red-500 transition-colors"><ChevronRight size={18} /></button>
+              <button onClick={() => setCurrentMonth(m => m + 1)} className="p-2 bg-gray-100 dark:bg-white/5 rounded-xl hover:text-red-500 transition-colors"><ChevronLeft size={18} /></button>
+            </div>
           </div>
-          <div className="space-y-3">
-            {events.hw.map((hw: any) => (
-              <div key={'hw-'+hw.id} className="card flex items-center gap-3 p-3 border-r-4 border-r-blue-500"><div className="bg-blue-100 text-blue-600 p-2 rounded-full"><BookOpen size={18}/></div><div><p className="font-bold text-sm">{hw.title}</p><p className="text-xs text-gray-500">تکلیف {hw.subject}</p></div></div>
+          
+          {/* گرید روزهای هفته */}
+          <div className="grid grid-cols-7 gap-1 text-center mb-2">
+            {['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map(d => (
+              <div key={d} className="text-xs font-bold text-gray-400 py-2">{d}</div>
             ))}
-            {events.ex.map((ex: any) => (
-              <div key={'ex-'+ex.id} className="card flex items-center gap-3 p-3 border-r-4 border-r-red-500"><div className="bg-red-100 text-red-600 p-2 rounded-full"><CalIcon size={18}/></div><div><p className="font-bold text-sm">{ex.title}</p><p className="text-xs text-gray-500">امتحان {ex.subject}</p></div></div>
-            ))}
-            {events.act.map((act: any) => (
-              <div key={'act-'+act.id} className="card flex items-center gap-3 p-3 border-r-4 border-r-purple-500"><div className="bg-purple-100 text-purple-600 p-2 rounded-full"><Users size={18}/></div><div><p className="font-bold text-sm">{act.title}</p><p className="text-xs text-gray-500">{act.category} - {act.start_time}</p></div></div>
-            ))}
-            {events.ss.map((s: any) => (
-<div key={'ss-'+s.id} className="card flex items-center gap-3 p-3 border-r-4 border-r-green-500"><div className="bg-green-100 text-green-600 p-2 rounded-full"><Clock size={18}/></div><div><p className="font-bold text-sm">مطالعه {s.subject}</p><p className="text-xs text-gray-500">{s.duration_minutes} دقیقه</p></div></div>
-            ))}
-            {events.hw.length === 0 && events.ex.length === 0 && events.ss.length === 0 && events.act.length === 0 && (
-              <div className="text-center py-10 text-gray-400">رویدادی برای این روز نیست.</div>
+          </div>
+          
+          {/* گرید روزهای ماه (ساده شده برای نمایش) */}
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {Array.from({ length: 31 }).map((_, i) => {
+              const day = i + 1;
+              const isToday = day === new Date().getDate();
+              return (
+                <div key={day} className={"aspect-square flex items-center justify-center rounded-xl text-sm font-medium cursor-pointer transition-colors " + (isToday ? 'bg-red-500 text-white shadow-lg shadow-red-500/30' : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300')}>
+                  {day}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* بخش لیست رویدادها (سمت چپ) */}
+        <div className="bg-white/70 dark:bg-[#0a0a0a]/70 backdrop-blur-md p-6 rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm">
+          <h2 className="text-lg font-bold text-gray-800 dark:text-white mb-4">رویدادهای پیش‌رو</h2>
+          
+          <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+            {upcomingEvents.length > 0 ? (
+              upcomingEvents.map((event, idx) => {
+                const Icon = event.icon;
+                return (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.05 }}
+                    key={event.id + idx} 
+                    className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/5"
+                  >
+                    <div className={"p-2.5 rounded-xl " + event.bg + " " + event.color}>
+                      <Icon size={20} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-bold text-sm text-gray-800 dark:text-white truncate">{event.title}</h3>
+                      <p className="text-xs text-gray-500 mt-0.5">{event.type}</p>
+                      <p className={"text-xs font-bold mt-2 " + event.color}>{toJalali(event.date)}</p>
+                    </div>
+                  </motion.div>
+                );
+              })
+            ) : (
+              <div className="text-center py-10">
+                <p className="text-gray-500 text-sm">هیچ رویدادی برای آینده ثبت نشده است.</p>
+                <p className="text-xs text-gray-400 mt-1">از بخش {isUni ? 'دروس دانشگاه' : 'تکالیف/امتحانات'} می‌توانید رویداد اضافه کنید.</p>
+              </div>
             )}
           </div>
         </div>
+
       </div>
     </div>
-  )
+  );
 }

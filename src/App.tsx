@@ -13,6 +13,7 @@ import UniversityHub from './components/UniversityHub';
 import GlassNav from './components/GlassNav';
 import Missions from './pages/Missions';
 import AuthScreen from './components/AuthScreen';
+import AppHeader from './components/AppHeader'
 
 const HomeworkPage = lazy(() => import('./pages/Homework'))
 const ExamsPage = lazy(() => import('./pages/Exams'))
@@ -114,10 +115,14 @@ const uniMenuItems = [
 
 // ۵. چیدن نهایی منو (اگر دانشجو بود، منوی دانشگاه، وگرنه منوی مدرسه)
 const menuItems = [
-  baseMenuItems[0], // داشبورد همیشه اول باشه
+  baseMenuItems[0],
   ...(isUniversityStudent ? uniMenuItems : schoolMenuItems), 
-  ...baseMenuItems.slice(1) // بقیه منوهای پایه
-];
+  ...baseMenuItems.slice(1)
+].filter(item => {
+  // اگر کاربر دانشجو بود و آیتمی به اسم missions بود، حذفش کن
+  if (isUniversityStudent && item.id === 'missions') return false;
+  return true;
+});
 return (
   <div className="min-h-[100dvh] w-full relative overflow-hidden pb-24 md:pb-28">
     <Toaster position="top-center" richColors />
@@ -134,15 +139,19 @@ return (
         <Menu size={24} className="text-gray-700 dark:text-gray-300" />
       </button>
       
-      <h1 className="text-xl font-black text-gray-800 dark:text-white flex items-center gap-2">
-        <Bug className="text-red-500" size={24} /> Spyra
-      </h1>
-    </div>
+        <AppHeader
+  user={user}
+  currentPage={currentPage}
+  onNavigate={handleNav}
+  darkMode={darkMode}
+  toggleTheme={() => setDarkMode( !darkMode)}
+/>
     
     <div className="flex items-center gap-2">
       {/* اینجا می‌تونی دکمه‌های دیگه مثل دارک‌مود یا پروفایل رو بذاری */}
     </div>
     
+  </div>
   </div>
 </header>
 
@@ -182,7 +191,7 @@ return (
           </div>
         }>
           <AnimatePresence mode="wait">
-            <motion.div key={currentPage} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }} transition={{ duration: 0.3, ease: 'easeInOut' }}>
+            <motion.div  key={currentPage} className='pb-32' initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -15 }}  transition={{ duration: 0.3, ease: 'easeInOut' }} >
               {currentPage === 'dashboard' && <DashboardPage user={user} onNavigate={handleNav} />}
               {currentPage === 'timetable' && <TimetablePage user={user} />}
               {currentPage === 'missions' && <Missions />}

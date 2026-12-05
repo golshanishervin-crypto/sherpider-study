@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import ConfirmDialog from '../components/ConfirmDialog'
 import JalaliDateInput from '../components/JalaliDateInput';
+import { scheduleDeadlineNotifications } from '../lib/notifications';
 
 export default function ExamsPage({ user }: { user: any }) {
   const [isAdding, setIsAdding] = useState(false)
@@ -35,7 +36,11 @@ export default function ExamsPage({ user }: { user: any }) {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title) return
-    
+    // بعد از ذخیره موفق:
+// اگر توی کدت متغیرها رو اسم دیگه‌ای گذاشتی، همون‌ها رو اینجا بذار
+if (title && examDate) {
+  scheduleDeadlineNotifications(Date.now().toString(), title, 'امتحان', examDate);
+}    
     const { error } = await supabase.from('exams').insert([{ 
       user_id: user.id, title, subject, priority: 'high', exam_date: new Date(examDate).toISOString(), location 
     }])
