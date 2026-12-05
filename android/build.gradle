@@ -20,6 +20,11 @@ apply from: "variables.gradle"
 
 allprojects {
     repositories {
+        // 👇 اضافه کردن سرورهای آینه‌ای (سرعت بالا و بدون محدودیت)
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        
         google()
         mavenCentral()
     }

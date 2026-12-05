@@ -49,6 +49,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
+          ./gradlew Clean
           ./gradlew assembleDebug
 
       - name: Upload APK
