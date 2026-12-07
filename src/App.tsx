@@ -32,26 +32,32 @@ const QuizzesPage = lazy(() => import('./pages/Quizzes'))
 
   
 function MainApp({ user, setUser, onLogout }: { user: any, setUser: any, onLogout: () => void }) {
-  const { t } = useTranslation();
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [currentPage, setCurrentPageRaw] = useState('dashboard')
+  const { t } = useTranslation(); // 👈 این خط برای رفع خطای t اضافه شد
+
+  // استیت‌های ناوبری
+  const [currentPage, setCurrentPageRaw] = useState('dashboard');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [milesVisible, setMilesVisible] = useState(false);
-  
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
 
-const setCurrentPage = (page: string) => {
-  if (page === currentPage) return
-  window.history.pushState({ page }, '')
-  setCurrentPageRaw(page)
-}
+  // استیت دارک‌مود (فقط یک بار!)
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('sherpider_theme') === 'dark');
+  const toggleTheme = () => setDarkMode(!darkMode);
 
-useEffect(() => {
-  window.history.replaceState({ page: 'dashboard' }, '')
-  const onPop = (e: PopStateEvent) => setCurrentPageRaw(e.state?.page ?? 'dashboard')
-  window.addEventListener('popstate', onPop)
-  return () => window.removeEventListener('popstate', onPop)
-}, [])
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('sherpider_theme') === 'dark')
-  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
+  // تابع تغییر صفحه (فقط یک بار!)
+  const setCurrentPage = (page: string) => {
+    if (page === currentPage) return;
+    window.history.pushState({ page }, '');
+    setCurrentPageRaw(page);
+  };
+
+  // هندل کردن دکمه Back مرورگر
+  useEffect(() => {
+    window.history.replaceState({ page: 'dashboard' }, '');
+    const onPop = (e: PopStateEvent) => setCurrentPageRaw(e.state?.page ?? 'dashboard');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   useEffect(() => {
     if (darkMode) { document.documentElement.classList.add('dark'); localStorage.setItem('sherpider_theme', 'dark'); }
@@ -126,34 +132,14 @@ const menuItems = [
 return (
   <div className="min-h-[100dvh] w-full relative overflow-hidden pb-24 md:pb-28">
     <Toaster position="top-center" richColors />
-    {/* 👇 هدر برنامه (با دکمه منوی لپ‌تاپ) */}
-<header className="bg-white/70 dark:bg-[#0a0a0a]/70 backdrop-blur-xl sticky top-0 z-40 border-b border-gray-200 dark:border-white/10">
-  <div className="flex items-center justify-between p-4 max-w-7xl mx-auto">
-    
-    <div className="flex items-center gap-3">
-      {/* دکمه سه خط: فقط در لپ‌تاپ و تبلت دیده میشه */}
-      <button 
-        onClick={() => setIsMenuOpen(true)}
-        className="hidden md:flex items-center justify-center p-2 rounded-xl bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
-      >
-        <Menu size={24} className="text-gray-700 dark:text-gray-300" />
-      </button>
-      
-        <AppHeader
+   {/* هدر برنامه - تمام عرض و بدون منوی سه خط در موبایل */}
+<AppHeader
   user={user}
   currentPage={currentPage}
   onNavigate={handleNav}
   darkMode={darkMode}
-  toggleTheme={() => setDarkMode( !darkMode)}
+  toggleTheme={toggleTheme}
 />
-    
-    <div className="flex items-center gap-2">
-      {/* اینجا می‌تونی دکمه‌های دیگه مثل دارک‌مود یا پروفایل رو بذاری */}
-    </div>
-    
-  </div>
-  </div>
-</header>
 
     <div className={"fixed inset-0 bg-black/60 z-[9999] transition-opacity duration-300 " + (isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none")} onClick={() => setIsMenuOpen(false)}>
       <div className={"absolute top-0 end-0 w-72 h-full bg-white/30 dark:bg-neutral-900/30 backdrop-blur-3xl border-s border-white/60 dark:border-neutral-700/50 shadow-[-20px_0_50px_rgba(0,0,0,0.1)] transition-transform duration-300 transform overflow-y-auto " + (isMenuOpen ? "translate-x-0" : "ltr:translate-x-full rtl:-translate-x-full")} onClick={e => e.stopPropagation()}>
@@ -221,7 +207,7 @@ return (
               )}
               {currentPage === 'quizzes' && <QuizzesPage user={user} />}
               {currentPage === 'profile' && <ProfilePage user={user} onLogout={onLogout} darkMode={darkMode} toggleTheme={() => setDarkMode(!darkMode)} updateUser={updateUser} />}
-              {currentPage === 'guide' && <GuidePage onBack={() => handleNav('dashboard')} />}
+              {currentPage === 'guide' && <GuidePage user={user} onBack={() => handleNav('dashboard')} />}
             </motion.div>
           </AnimatePresence>
         </Suspense>

@@ -72,7 +72,7 @@ export default function Missions() {
       <div className="bg-gradient-to-l from-red-600 to-red-900 p-8 rounded-3xl shadow-xl shadow-red-500/20 text-white relative overflow-hidden">
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent bg-[length:20px_20px]"></div>
         <h1 className="text-3xl font-black mb-2 flex items-center gap-3 relative z-10">
-          <Target className="text-red-300" size={32} /> عملیات‌های Spyra
+          <Target className="text-red-300" size={32} /> عملیات‌های S p y r a
         </h1>
         <p className="text-red-100 text-sm relative z-10">اهداف بزرگت رو به مأموریت‌های کوچیک و قابل انجام تبدیل کن.</p>
       </div>

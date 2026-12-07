@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Sun, Moon, User as UserIcon, Camera, X } from 'lucide-react';
+import { Bell, Sun, Moon, User as UserIcon, Camera, X, Menu } from 'lucide-react';
 import { readList, daysLeft } from '../lib/miles/insights';
 
 type Props = {
@@ -10,11 +10,12 @@ type Props = {
   onNavigate?: (page: string) => void;
   darkMode?: boolean;
   onToggleTheme?: () => void;
+  onOpenMenu?: () => void;
   [k: string]: any;
 };
 
 const SpiderLogo = () => (
-  <svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="#e11d2e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 40 40" width="28" height="28" fill="none" stroke="#e11d2e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M20 2v8" />
     <circle cx="20" cy="15" r="4" fill="#e11d2e" />
     <ellipse cx="20" cy="26" rx="6.5" ry="7.5" fill="#e11d2e" />
@@ -23,7 +24,6 @@ const SpiderLogo = () => (
   </svg>
 );
 
-// عکس انتخابی رو به یه مربع ۲۵۶ پیکسلی کم‌حجم تبدیل می‌کنه
 const toAvatar = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const img = new Image();
@@ -45,7 +45,10 @@ const toAvatar = (file: File): Promise<string> =>
 
 const greeting = (): string => {
   const h = new Date().getHours();
-  return h < 5 ? 'شب بخیر' : h < 12 ? 'صبح بخیر' : h < 17 ? 'ظهر بخیر' : h < 20 ? 'عصر بخیر' : 'شب بخیر';
+  if (h >= 5 && h < 12) return 'صبح بخیر';
+  if (h >= 12 && h < 17) return 'ظهر بخیر';
+  if (h >= 17 && h < 20) return 'عصر بخیر';
+  return 'شب بخیر'; // از ۸ شب تا ۵ صبح
 };
 const todayFa = (): string => {
   try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()); } catch (e) { return ''; }
@@ -66,12 +69,6 @@ export default function AppHeader(props: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
 
-  const level = [
-    isUni ? 'دانشجو' : user.grade,
-    user.major && user.major !== 'عمومی' ? user.major : '',
-    isUni ? '' : user.year,
-  ].filter(Boolean).join(' · ');
-
   const onPhoto = async (f?: File) => {
     if (!f) return;
     try {
@@ -81,7 +78,6 @@ export default function AppHeader(props: Props) {
     } catch (e) { window.alert('نتونستم این عکس رو بخونم؛ یه عکس دیگه امتحان کن.'); }
   };
 
-  // یادآوری‌ها
   const rem = useMemo(() => {
     const ex = [
       ...readList('db_uni_exams').map(e => ({ title: String(e.title || ''), sub: String(e.course || ''), date: e.date as string | undefined, hs: false })),
@@ -96,64 +92,86 @@ export default function AppHeader(props: Props) {
   
   const badge = rem.ex.filter(e => e.d <= 7).length + (rem.hw.length ? 1 : 0);
 
-  const iconBtn = 'relative w-10 h-10 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors';
+  const iconBtn = 'relative w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors';
 
   return (
     <>
-     <header className="sticky top-4 z-30 mx-auto max-w-4xl w-[calc(100%-2rem)] bg-white/80 dark:bg-[#0a0a0a]/80 backdrop-blur-xl border border-gray-200/50 dark:border-white/10 rounded-3xl shadow-lg transition-all">
-  <div className="px-4 sm:px-6">
-    
-    {/* ردیف اول: لوگو و دکمه‌های اکشن */}
-    <div className="flex items-center justify-between h-14">
-      <div className="flex items-center gap-2 cursor-pointer" onClick={() => go('dashboard')}>
-        <SpiderLogo />
-        <span className="text-2xl font-black tracking-tight text-gray-900 dark:text-white">Sp<span className="text-red-600">y</span>ra</span>
-      </div>
-      
-      <div className="flex items-center gap-1">
-        <button onClick={() => setOpen(true)} aria-label="یادآوری‌ها" className={iconBtn}>
-          <Bell size={22} />
-          {badge > 0 && (
-            <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white dark:border-[#0a0a0a]">
-              {badge > 9 ? '9+' : badge}
-            </span>
-          )}
-        </button>
-        {typeof toggle === 'function' && (
-          <button onClick={() => toggle()} aria-label="تغییر تم" className={iconBtn}>
-            {props.darkMode ? <Sun size={22} /> : <Moon size={22} />}
-          </button>
-        )}
-        <button onClick={() => go('profile')} aria-label="پروفایل" className={iconBtn + (props.currentPage === 'profile' ? ' !text-red-600 bg-red-500/10' : '')}>
-          <UserIcon size={22} />
-        </button>
-      </div>
-    </div>
+      {/* 👇 هدر کاملاً تمام‌عرض شد (w-full, top-0 و حذف max-w) */}
+      <header className="sticky top-0 z-30 w-full bg-white/85 dark:bg-[#0a0a0a]/85 backdrop-blur-xl border-b border-gray-200/60 dark:border-white/10 shadow-sm pt-[env(safe-area-inset-top)]">
+        <div className="w-full px-4 md:px-6">
+          
+          {/* ردیف اول: لوگو و دکمه‌های اکشن */}
+          <div className="flex items-center justify-between h-14">
+            
+            <div className="flex items-center gap-2">
+              {props.onOpenMenu && (
+                <button onClick={props.onOpenMenu} className="md:hidden p-1 text-gray-600 dark:text-gray-300">
+                  <Menu size={22} />
+                </button>
+              )}
+              <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => go('dashboard')}>
+                <SpiderLogo />
+                <span className="text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-white">Sp<span className="text-red-600">y</span>ra</span>
+              </div>
+            </div>
 
-    {/* ردیف دوم: پروفایل کاربر */}
-    <div className="flex items-center gap-3 pb-3 pt-1 border-t border-gray-100/50 dark:border-white/5">
-      <button onClick={() => fileRef.current?.click()} aria-label="تغییر عکس" className="relative shrink-0 group">
-        {avatar ? (
-          <img src={avatar} alt="" className="w-10 h-10 rounded-full object-cover ring-2 ring-red-500/50 group-hover:ring-red-500 transition-all" />
-        ) : (
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-500 to-red-800 text-white font-black text-lg flex items-center justify-center ring-2 ring-red-500/30 group-hover:ring-red-500 transition-all">
-            {name.trim().charAt(0).toUpperCase()}
+            <div className="flex items-center gap-0.5 md:gap-1">
+              <button onClick={() => setOpen(true)} aria-label="یادآوری‌ها" className={iconBtn}>
+                <Bell size={20} />
+                {badge > 0 && (
+                  <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white dark:border-[#0a0a0a]">
+                    {badge > 9 ? '9+' : badge}
+                  </span>
+                )}
+              </button>
+              {typeof toggle === 'function' && (
+                <button onClick={() => toggle()} aria-label="تغییر تم" className={iconBtn}>
+                  {props.darkMode ? <Sun size={20} /> : <Moon size={20} />}
+                </button>
+              )}
+              <button onClick={() => go('profile')} aria-label="پروفایل" className={iconBtn + (props.currentPage === 'profile' ? ' !text-red-600 bg-red-500/10' : '')}>
+                <UserIcon size={20} />
+              </button>
+            </div>
           </div>
-        )}
-      </button>
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
 
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400 truncate">
-          {greeting()} {todayFa() ? ' · ' + todayFa() : ''}
-        </p>
-        <p className="font-bold text-sm text-gray-900 dark:text-white truncate leading-tight mt-0.5">{name}</p>
-      </div>
-    </div>
-  </div>
-</header>
+          {/* ردیف دوم: پروفایل کاربر */}
+          <div className="flex items-center justify-between pb-3 pt-1 border-t border-gray-100/60 dark:border-white/5">
+            
+            <div className="flex items-center gap-2.5">
+              <button onClick={() => fileRef.current?.click()} aria-label="تغییر عکس" className="relative shrink-0 group">
+                {avatar ? (
+                  <img src={avatar} alt="" className="w-9 h-9 md:w-10 md:h-10 rounded-full object-cover ring-2 ring-red-500/50 group-hover:ring-red-500 transition-all" />
+                ) : (
+                  <div className="w-9 h-9 md:w-10 md:h-10 rounded-full bg-gradient-to-br from-red-500 to-red-800 text-white font-black text-sm flex items-center justify-center ring-2 ring-red-500/30 group-hover:ring-red-500 transition-all">
+                    {name.trim().charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <span className="absolute -bottom-1 -left-1 w-4 h-4 rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 flex items-center justify-center border-2 border-white dark:border-[#0a0a0a] opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Camera size={8} />
+                </span>
+              </button>
+              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              <div className="min-w-0">
+                <p className="font-bold text-sm text-gray-900 dark:text-white truncate leading-tight">
+                  {name}
+                </p>
+                <p className="text-[10px] font-medium text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                  {greeting()} {todayFa() ? '• ' + todayFa() : ''}
+                </p>
+              </div>
+            </div>
 
-      {/* پنل یادآوری‌ها (Dropdown) */}
+            {isUni && (
+              <span className="text-[10px] font-bold bg-blue-500/10 text-blue-500 px-2 py-1 rounded-md shrink-0">
+                دانشجو
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* پنل یادآوری‌ها */}
       {createPortal(
         <AnimatePresence>
           {open && (
@@ -162,7 +180,7 @@ export default function AppHeader(props: Props) {
           {open && (
             <motion.div
               key="rpanel"
-              // فاصله از بالا (top) اصلاح شد تا روی ردیف دوم نیفته
+              // فاصله از بالا رو هم اصلاح کردم تا دقیقاً زیر هدر باز بشه
               className="fixed z-[81] left-3 right-3 sm:right-auto sm:w-80 top-[calc(env(safe-area-inset-top,0px)+70px)] sm:top-[calc(env(safe-area-inset-top,0px)+80px)] bg-white dark:bg-[#111] border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 max-h-[75vh] overflow-y-auto"
               initial={{ opacity: 0, y: -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }}
             >
@@ -184,7 +202,7 @@ export default function AppHeader(props: Props) {
                   {rem.ex.map((e, i) => (
                     <button
                       key={i}
-                      onClick={() => { if (e.hs) { setOpen(false); go('exams'); } else { setOpen(false); go('university'); } }}
+                      onClick={() => { setOpen(false); go(e.hs ? 'exams' : 'university'); }}
                       className="w-full flex items-center justify-between gap-2 bg-gray-50 hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10 rounded-xl p-3 text-right transition-colors"
                     >
                       <span className="min-w-0">

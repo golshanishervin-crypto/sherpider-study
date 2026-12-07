@@ -160,7 +160,7 @@ export default function AuthScreen({ onLogin }: AuthScreenProps) {
           >
             <div className="text-center mb-8">
               <h1 className="text-2xl font-black text-white mb-2">
-                {isLogin ? 'ورود به Spyra' : 'ساخت حساب جدید'}
+                {isLogin ? 'ورود به S p y r a' : 'ساخت حساب جدید'}
               </h1>
 
               <p className="text-sm text-gray-400">

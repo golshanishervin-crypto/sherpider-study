@@ -63,8 +63,7 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-24 relative z-10 max-w-5xl mx-auto">
-
-    {/* 🕷️ ۱. کارت هیرو */}
+      {/* 🕷️ ۱. کارت هیرو */}
 <motion.div 
   initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
   className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#e11d2e] to-[#7a0a16] p-6 md:p-8 text-white shadow-2xl shadow-red-900/40"
@@ -74,7 +73,7 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
   
   <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
     <div>
-      <p className="text-red-100 text-sm mb-1">{greeting}، خوش آمدی</p>
+      <p className="text-red-100 text-sm mb-1 font-medium">{greeting}، خوش آمدی</p>
       <h1 className="text-3xl md:text-4xl font-black mb-4 flex items-center gap-2">
         {userName} <span className="text-2xl">🕷️</span>
       </h1>
@@ -92,7 +91,7 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
        <button onClick={() => onNavigate('timer')} className="w-full md:w-48 bg-white text-red-700 hover:bg-gray-100 font-bold py-3 px-6 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2">
          <Play size={20} fill="currentColor" /> شروع تایمر
        </button>
-       <button onClick={() => onNavigate(isUni ? 'university' : 'homework')} className="w-full md:w-48 bg-black/30 text-white hover:bg-black/40 font-bold py-3 px-6 rounded-2xl backdrop-blur-md transition-all flex items-center justify-center gap-2">
+       <button onClick={() => onNavigate(isUni ? 'university' : 'homework')} className="w-full md:w-48 bg-black/30 text-white hover:bg-black/40 font-bold py-3 px-6 rounded-2xl backdrop-blur-md transition-all flex items-center justify-center gap-2 border border-white/10">
          {isUni ? <BookOpen size={20} /> : <Plus size={20} />} 
          {isUni ? 'دروس دانشگاه' : 'تکلیف جدید'}
        </button>
@@ -100,24 +99,24 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
   </div>
 </motion.div>
 
-{/* 📅 ۲. کارت‌های روزشمار کنکور و نهایی (فقط برای دانش‌آموزان) */}
+{/* 📅 ۲. کارت‌های روزشمار کنکور و نهایی */}
 {!isUni && (
   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div className="bg-[#0a0a0a] border border-orange-500/20 p-5 rounded-3xl shadow-lg relative overflow-hidden group">
+   <div className={`bg-white/60 dark:bg-[#0a0a0a]/60 backdrop-blur-xl border border-gray-200/60 dark:border-orange-500/20 p-5 rounded-3xl shadow-lg relative group transition-all ${editingKonkur ? 'overflow-visible z-50' : 'overflow-hidden'}`}>
       <div className="absolute top-0 right-0 w-32 h-32 bg-orange-500/10 blur-2xl rounded-full group-hover:bg-orange-500/20 transition-all"></div>
       <div className="flex justify-between items-center mb-4 relative z-10">
-        <div className="flex items-center gap-2 text-orange-400 font-bold">
+        <div className="flex items-center gap-2 text-orange-500 font-bold">
           <TargetIcon size={20} />
           <span>کنکور سراسری</span>
         </div>
-        <button onClick={() => setEditingKonkur(!editingKonkur)} className="text-gray-500 hover:text-orange-400 transition-colors">
+        <button onClick={() => setEditingKonkur(!editingKonkur)} className="text-gray-400 hover:text-orange-500 transition-colors">
           <Pencil size={18} />
         </button>
       </div>
       
       {editingKonkur ? (
         <div className="space-y-3 relative z-10">
-          <div className="text-white">
+          <div className="text-gray-800 dark:text-white">
             <JalaliDateInput value={konkurDate} onChange={(d) => setKonkurDate(d)} />
           </div>
           <button onClick={() => { localStorage.setItem('sherpider_konkur_date', konkurDate); setEditingKonkur(false); }} className="bg-orange-500 text-white px-4 py-2 rounded-xl w-full font-bold text-sm">ذخیره تاریخ</button>
@@ -125,25 +124,25 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
       ) : (
         <div className="flex items-end justify-between relative z-10">
           <span className="text-5xl font-black text-orange-500 tracking-tighter">{calculateDaysLeft(konkurDate)}</span>
-          <span className="text-sm text-gray-400 mb-1">روز مانده</span>
+          <span className="text-sm text-gray-500 dark:text-gray-400 mb-1">روز مانده</span>
         </div>
       )}
     </div>
-    <div className="bg-[#0a0a0a] border border-blue-500/20 p-5 rounded-3xl shadow-lg relative overflow-hidden group">
+    <div className={`bg-white/60 dark:bg-[#0a0a0a]/60 backdrop-blur-xl border border-gray-200/60 dark:border-blue-500/20 p-5 rounded-3xl shadow-lg relative group transition-all ${editingNahayi ? 'overflow-visible z-50' : 'overflow-hidden'}`}>
       <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-2xl rounded-full group-hover:bg-blue-500/20 transition-all"></div>
       <div className="flex justify-between items-center mb-4 relative z-10">
-        <div className="flex items-center gap-2 text-blue-400 font-bold">
+        <div className="flex items-center gap-2 text-blue-500 font-bold">
           <BookOpen size={20} />
           <span>امتحانات نهایی</span>
         </div>
-        <button onClick={() => setEditingNahayi(!editingNahayi)} className="text-gray-500 hover:text-blue-400 transition-colors">
+        <button onClick={() => setEditingNahayi(!editingNahayi)} className="text-gray-400 hover:text-blue-500 transition-colors">
           <Pencil size={18} />
         </button>
       </div>
       
       {editingNahayi ? (
         <div className="space-y-3 relative z-10">
-          <div className="text-white">
+          <div className="text-gray-800 dark:text-white">
             <JalaliDateInput value={nahayiDate} onChange={(d) => setNahayiDate(d)} />
           </div>
           <button onClick={() => { localStorage.setItem('sherpider_nahayi_date', nahayiDate); setEditingNahayi(false); }} className="bg-blue-500 text-white px-4 py-2 rounded-xl w-full font-bold text-sm">ذخیره تاریخ</button>
@@ -151,96 +150,100 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
       ) : (
         <div className="flex items-end justify-between relative z-10">
           <span className="text-5xl font-black text-blue-500 tracking-tighter">{calculateDaysLeft(nahayiDate)}</span>
-          <span className="text-sm text-gray-400 mb-1">روز مانده</span>
+          <span className="text-sm text-gray-500 dark:text-gray-400 mb-1">روز مانده</span>
         </div>
       )}
     </div>
   </div>
 )}
-{/* 🎯 ۳. گرید جعبه‌ای */}
+{/* 🎯 ۳. گرید جعبه‌ای (Bento Grid) */}
 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
   
+  {/* کارت پروژه‌ها/عملیات */}
   <motion.div 
     initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
     onClick={() => onNavigate(isUni ? 'university' : 'missions')}
-    className="md:col-span-2 bg-[#0a0a0a] border border-white/10 p-6 rounded-[2rem] cursor-pointer group hover:border-red-500/50 transition-all relative overflow-hidden shadow-xl"
+    className="md:col-span-2 bg-white/60 dark:bg-[#0a0a0a]/60 backdrop-blur-xl border border-gray-200/60 dark:border-white/10 p-6 rounded-[2rem] cursor-pointer group hover:border-red-500/50 transition-all relative overflow-hidden shadow-lg"
   >
-    <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 blur-2xl rounded-full group-hover:bg-red-500/20 transition-all"></div>
+    <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/5 dark:bg-red-500/10 blur-2xl rounded-full group-hover:bg-red-500/20 transition-all"></div>
     
     <div className="flex justify-between items-start mb-6 relative z-10">
       <div>
-        <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2">
-          {isUni ? <Briefcase className="text-teal-400" size={24} /> : <Target className="text-red-500" size={24} />}
-          {isUni ? 'پروژه‌های فعال دانشگاه' : 'عملیات‌های Spyra'}
+        <h2 className="text-xl font-bold text-gray-800 dark:text-white mb-1 flex items-center gap-2">
+          {isUni ? <Briefcase className="text-teal-500" size={24} /> : <Target className="text-red-500" size={24} />}
+          {isUni ? 'پروژه‌های فعال دانشگاه' : 'عملیات‌های S p y r a'}
         </h2>
-        <p className="text-gray-400 text-sm">{isUni ? 'مدیریت ددلاین‌های پروژه‌های درسی' : 'اهداف بزرگت رو به ماموریت‌های کوچک تقسیم کن'}</p>
+        <p className="text-gray-500 dark:text-gray-400 text-sm">{isUni ? 'مدیریت ددلاین‌های پروژه‌های درسی' : 'اهداف بزرگت رو به ماموریت‌های کوچک تقسیم کن'}</p>
       </div>
-      <ChevronLeft className="text-gray-500 group-hover:text-white transition-colors" size={24} />
+      <ChevronLeft className="text-gray-400 group-hover:text-red-500 transition-colors" size={24} />
     </div>
 
     <div className="space-y-3 relative z-10">
       {isUni ? (
         uniProjects.length > 0 ? uniProjects.map((p, i) => (
-          <div key={i} className="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/5">
+          <div key={i} className="flex items-center justify-between bg-gray-50 dark:bg-white/5 p-3 rounded-xl border border-gray-100 dark:border-white/5">
             <div className="flex items-center gap-3">
                <div className="w-2 h-2 rounded-full bg-teal-500"></div>
-               <span className="text-sm font-medium text-gray-200">{p.title}</span>
+               <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{p.title}</span>
             </div>
-            <span className="text-xs text-teal-400 bg-teal-500/10 px-2 py-1 rounded-md">{p.status || 'در حال انجام'}</span>
+            <span className="text-xs text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/10 px-2 py-1 rounded-md">{p.status || 'در حال انجام'}</span>
           </div>
-        )) : <p className="text-sm text-gray-500 text-center py-4">پروژه‌ای ثبت نکردی.</p>
+        )) : <p className="text-sm text-gray-400 text-center py-4">پروژه‌ای ثبت نکردی.</p>
       ) : (
         homeworks.length > 0 ? homeworks.map((hw, i) => (
-          <div key={i} className="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/5">
+          <div key={i} className="flex items-center justify-between bg-gray-50 dark:bg-white/5 p-3 rounded-xl border border-gray-100 dark:border-white/5">
             <div className="flex items-center gap-3">
                <div className="w-2 h-2 rounded-full bg-red-500"></div>
-               <span className="text-sm font-medium text-gray-200">{hw.title}</span>
+               <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{hw.title}</span>
             </div>
-            <span className="text-xs text-red-400 bg-red-500/10 px-2 py-1 rounded-md">{hw.subject}</span>
+            <span className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 px-2 py-1 rounded-md">{hw.subject}</span>
           </div>
-        )) : <p className="text-sm text-gray-500 text-center py-4">تکلیفی برای انجام نداری! 🎉</p>
+        )) : <p className="text-sm text-gray-400 text-center py-4">تکلیفی برای انجام نداری! 🎉</p>
       )}
     </div>
   </motion.div>
 
+  {/* کارت آمار */}
   <motion.div 
     initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-    className="bg-[#0a0a0a] border border-white/10 p-6 rounded-[2rem] flex flex-col justify-between shadow-xl relative overflow-hidden"
+    className="bg-white/60 dark:bg-[#0a0a0a]/60 backdrop-blur-xl border border-gray-200/60 dark:border-white/10 p-6 rounded-[2rem] flex flex-col justify-between shadow-lg relative overflow-hidden"
   >
-     <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-blue-500/10 blur-2xl rounded-full"></div>
+     <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-blue-500/5 dark:bg-blue-500/10 blur-2xl rounded-full"></div>
      <div>
-       <div className="w-12 h-12 rounded-2xl bg-blue-500/20 text-blue-400 flex items-center justify-center mb-4">
+       <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-500/20 text-blue-500 dark:text-blue-400 flex items-center justify-center mb-4">
           <TrendingUp size={24} />
        </div>
-       <h3 className="text-gray-400 text-sm font-medium mb-1">{isUni ? 'تعداد دروس' : 'تکالیف انجام شده'}</h3>
-       <p className="text-4xl font-black text-white">
-         {isUni ? uniCourses.length : stats.completedHw} <span className="text-lg text-gray-500 font-medium">/ {isUni ? 'درس' : stats.totalHw}</span>
+       <h3 className="text-gray-500 dark:text-gray-400 text-sm font-medium mb-1">{isUni ? 'تعداد دروس' : 'تکالیف انجام شده'}</h3>
+       <p className="text-4xl font-black text-gray-800 dark:text-white">
+        {isUni ? uniCourses.length : stats.completedHw} <span className="text-lg text-gray-400 font-medium">/ {isUni ? 'درس' : stats.totalHw}</span>
        </p>
      </div>
-     <button onClick={() => onNavigate('stats')} className="mt-4 text-sm text-blue-400 font-bold flex items-center gap-1 hover:text-blue-300">
+     <button onClick={() => onNavigate('stats')} className="mt-4 text-sm text-blue-500 dark:text-blue-400 font-bold flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-300">
        مشاهده آمار <ChevronLeft size={16} />
      </button>
   </motion.div>
 
+  {/* کارت جزوه‌ها/تست */}
   <motion.div 
      initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
      onClick={() => onNavigate(isUni ? 'university' : 'quizzes')}
-     className="bg-[#0a0a0a] border border-white/10 p-6 rounded-[2rem] cursor-pointer group hover:border-purple-500/50 transition-all shadow-xl relative overflow-hidden flex flex-col justify-between"
+     className="bg-white/60 dark:bg-[#0a0a0a]/60 backdrop-blur-xl border border-gray-200/60 dark:border-white/10 p-6 rounded-[2rem] cursor-pointer group hover:border-purple-500/50 transition-all shadow-lg relative overflow-hidden flex flex-col justify-between"
   >
      <div>
-       <div className="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+       <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-500/20 text-purple-500 dark:text-purple-400 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
           {isUni ? <FileText size={24} /> : <CheckCircle2 size={24} />}
        </div>
-       <h3 className="text-lg font-bold text-white mb-1">{isUni ? 'جزوه‌ها و تحقیق‌ها' : 'تست‌زنی هوشمند'}</h3>
-       <p className="text-sm text-gray-400">{isUni ? 'دسترسی به فایل‌های درسی' : 'آزمون‌های شبیه‌ساز کنکور'}</p>
+       <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-1">{isUni ? 'جزوه‌ها و تحقیق‌ها' : 'تست‌زنی هوشمند'}</h3>
+       <p className="text-sm text-gray-500 dark:text-gray-400">{isUni ? 'دسترسی به فایل‌های درسی' : 'آزمون‌های شبیه‌ساز کنکور'}</p>
      </div>
      <div className="mt-4 flex justify-end">
-       <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-purple-500 group-hover:text-white transition-all">
-         <ChevronLeft size={16} />
+       <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/5 flex items-center justify-center group-hover:bg-purple-500 group-hover:text-white transition-all">
+         <ChevronLeft size={16} className="text-gray-500 dark:text-gray-400 group-hover:text-white" />
        </div>
      </div>
   </motion.div>
 
+  {/* کارت مایلز */}
   <motion.div 
      initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
      onClick={() => onNavigate('miles')}
@@ -261,21 +264,21 @@ export default function DashboardPage({ user, onNavigate }: { user: any, onNavig
 </div>
 {/* 🔗 ۴. دکمه‌های میانبر پایین */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-        <button onClick={() => onNavigate('calendar')} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all group">
-          <CalendarIcon className="text-gray-400 group-hover:text-white transition-colors" size={24} />
-          <span className="text-sm font-bold text-gray-300 group-hover:text-white">تقویم</span>
+        <button onClick={() => onNavigate('calendar')} className="bg-white/60 dark:bg-white/5 border border-gray-200/60 dark:border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-gray-50 dark:hover:bg-white/10 transition-all group shadow-sm">
+          <CalendarIcon className="text-gray-500 dark:text-gray-400 group-hover:text-red-500 transition-colors" size={24} />
+          <span className="text-sm font-bold text-gray-600 dark:text-gray-300 group-hover:text-red-500">تقویم</span>
         </button>
-        <button onClick={() => onNavigate('flashcards')} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all group">
-          <Zap className="text-gray-400 group-hover:text-yellow-400 transition-colors" size={24} />
-          <span className="text-sm font-bold text-gray-300 group-hover:text-white">فلش‌کارت</span>
+        <button onClick={() => onNavigate('flashcards')} className="bg-white/60 dark:bg-white/5 border border-gray-200/60 dark:border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-gray-50 dark:hover:bg-white/10 transition-all group shadow-sm">
+          <Zap className="text-gray-500 dark:text-gray-400 group-hover:text-yellow-500 transition-colors" size={24} />
+          <span className="text-sm font-bold text-gray-600 dark:text-gray-300 group-hover:text-yellow-500">فلش‌کارت</span>
         </button>
-        <button onClick={() => onNavigate('guide')} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all group">
-          <BookOpen className="text-gray-400 group-hover:text-blue-400 transition-colors" size={24} />
-          <span className="text-sm font-bold text-gray-300 group-hover:text-white">راهنما</span>
+        <button onClick={() => onNavigate('guide')} className="bg-white/60 dark:bg-white/5 border border-gray-200/60 dark:border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-gray-50 dark:hover:bg-white/10 transition-all group shadow-sm">
+          <BookOpen className="text-gray-500 dark:text-gray-400 group-hover:text-blue-500 transition-colors" size={24} />
+          <span className="text-sm font-bold text-gray-600 dark:text-gray-300 group-hover:text-blue-500">راهنما</span>
         </button>
-        <button onClick={() => onNavigate('profile')} className="bg-white/5 border border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-white/10 transition-all group">
-          <Target className="text-gray-400 group-hover:text-red-400 transition-colors" size={24} />
-          <span className="text-sm font-bold text-gray-300 group-hover:text-white">پروفایل</span>
+        <button onClick={() => onNavigate('profile')} className="bg-white/60 dark:bg-white/5 border border-gray-200/60 dark:border-white/10 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 hover:bg-gray-50 dark:hover:bg-white/10 transition-all group shadow-sm">
+          <Target className="text-gray-500 dark:text-gray-400 group-hover:text-red-500 transition-colors" size={24} />
+          <span className="text-sm font-bold text-gray-600 dark:text-gray-300 group-hover:text-red-500">پروفایل</span>
         </button>
       </div>
 
