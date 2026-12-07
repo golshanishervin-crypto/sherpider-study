@@ -9,7 +9,7 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:8.2.1' // نسخه پایدار AGP
         classpath 'com.google.gms:google-services:4.4.0'
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version" // 👈 این خط جادوییه که باید باشه
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin: $kotlin_version" // 👈 این خط جادوییه که باید باشه
     }
 }
 
