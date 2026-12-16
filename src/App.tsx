@@ -1,5 +1,5 @@
-import { useState, useEffect, lazy, Suspense, useTransition } from 'react'
-import { Menu, Bug, Smartphone, ShieldCheck, User, GraduationCap, ArrowLeft, BookOpen, Mail, Lock, HelpCircle, LogOut, Home, Clock, Calendar, ListTodo, Loader2, Layers, Award, Trophy, History, BarChart, Activity, Gamepad, CheckSquare, Target } from 'lucide-react'
+import { useState, useEffect, lazy, Suspense } from 'react'
+import { User, GraduationCap, BookOpen,  HelpCircle, LogOut, Home, Clock, Calendar, ListTodo, Loader2, Layers, BarChart, Activity, Gamepad, CheckSquare, Target } from 'lucide-react'
 import i18n from './lib/i18n'
 import { supabase } from './lib/supabase'
 import { Toaster } from 'sonner'
@@ -13,7 +13,10 @@ import UniversityHub from './components/UniversityHub';
 import GlassNav from './components/GlassNav';
 import Missions from './pages/Missions';
 import AuthScreen from './components/AuthScreen';
+import StudyGroups from './pages/StudyGroups';
 import AppHeader from './components/AppHeader'
+import UpdateChecker from './components/UpdateChecker';
+
 
 const HomeworkPage = lazy(() => import('./pages/Homework'))
 const ExamsPage = lazy(() => import('./pages/Exams'))
@@ -170,6 +173,7 @@ return (
     </div>
 <main className="max-w-5xl mx-auto p-4 md:p-6 pb-24 z-10 relative">
   {currentPage !== 'miles' && <FloatingMiles onClick={() => handleNav('miles')} />}
+    <UpdateChecker />
         <Suspense fallback={
           <div className="flex flex-col items-center justify-center py-20">
             <Loader2 className="animate-spin text-primary mb-4" size={40} />
@@ -190,6 +194,7 @@ return (
               {currentPage === 'activities' && <ActivitiesPage user={user} />}
               {currentPage === 'flashcards' && <FlashcardsPage user={user} />}
               {currentPage === 'university' && <UniversityHub />}
+              {currentPage === 'study-groups' && <StudyGroups user={user} />}
               {currentPage === 'game' && (
                 <FocusGame 
                   onBack={() => handleNav('dashboard')} 
@@ -264,5 +269,16 @@ export default function App() {
   }
 
   if (!user) return <AuthScreen onLogin={handleLogin} />
-  return <MainApp user={user} setUser={setUser} onLogout={handleLogout} />
+  return (
+  <>
+    {/* پس‌زمینه یکدست کل صفحات برنامه */}
+    <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden bg-gradient-to-br from-[#f4dfd9] via-[#efe4ea] to-[#dfe7f5] dark:from-[#120c10] dark:via-[#141018] dark:to-[#0a0f1a]">
+      <div className="absolute -top-24 -right-24 w-[26rem] h-[26rem] bg-[#E23636]/25 rounded-full blur-[110px]" />
+      <div className="absolute top-1/4 -left-24 w-[24rem] h-[24rem] bg-[#0047BB]/20 rounded-full blur-[110px]" />
+      <div className="absolute bottom-0 right-1/4 w-[22rem] h-[22rem] bg-orange-400/20 rounded-full blur-[100px]" />
+    </div>
+
+    <MainApp user={user} setUser={setUser} onLogout={handleLogout} />
+  </>
+);
 }

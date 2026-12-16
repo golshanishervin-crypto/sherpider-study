@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home, GraduationCap, ListChecks, Timer, BarChart3, LayoutGrid, Calendar, CalendarDays,
-  Target, CheckSquare, Activity, Layers, Gamepad2, HelpCircle, BookOpen, User, X
+  Target, CheckSquare, Activity, Layers, Gamepad2, HelpCircle, BookOpen, User, X, Users
 } from 'lucide-react';
 
 // کلید صفحه‌ی دانشگاه (UniversityHub) توی App.tsx؛ اگه با اسم دیگه‌ای باز می‌شه، اینجا عوضش کن
@@ -53,6 +53,7 @@ export default function GlassNav(props: Props) {
     { page: 'calendar', label: 'تقویم', icon: CalendarDays },
     { page: 'activities', label: 'فعالیت‌ها', icon: Activity },
     { page: 'flashcards', label: 'فلش‌کارت', icon: Layers },
+    { page: 'study-groups', label: 'گروه های مطالعه', icon: Users},
     ...(isUni ? [] : [{ page: 'quizzes', label: 'تست‌زنی', icon: HelpCircle }]),
     { page: 'game', label: 'بازی تمرکز', icon: Gamepad2 },
     { page: 'missions', label: 'عملیات‌ها', icon: Target },

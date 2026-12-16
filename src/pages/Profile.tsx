@@ -1,117 +1,307 @@
 import { useRef, useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
-import { User, BookOpen, Clock, LogOut, Moon, Sun, Award, Camera, Edit2, Briefcase, Search } from 'lucide-react';
+import {
+  User, BookOpen, Clock, LogOut, Moon, Sun, Award, Camera,
+  Edit2, Briefcase, Search, Database, Mail, School, GraduationCap
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Database } from 'lucide-react';
 import EducationSelector from '../components/EducationSelector';
 
-export default function ProfilePage({ user, onLogout, darkMode, toggleTheme, updateUser }: { user: any, onLogout: () => void, darkMode: boolean, toggleTheme: () => void, updateUser: (data: any) => void }) {
-  const { t, } = useTranslation();
+function AnimatedNumber({ value, decimals = 0 }: { value: number; decimals?: number }) {
+  const [display, setDisplay] = useState(0);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    const start = prevRef.current;
+    const end = Number(value) || 0;
+    const duration = 800;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min((now - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = start + (end - start) * eased;
+      setDisplay(decimals > 0 ? Number(current.toFixed(decimals)) : Math.round(current));
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        prevRef.current = end;
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [value, decimals]);
+
+  return <>{decimals > 0 ? display.toFixed(decimals) : Math.round(display).toLocaleString('fa-IR')}</>;
+}
+
+export default function ProfilePage({
+  user,
+  onLogout,
+  darkMode,
+  toggleTheme,
+  updateUser
+}: {
+  user: any;
+  onLogout: () => void;
+  darkMode: boolean;
+  toggleTheme: () => void;
+  updateUser: (u: any) => void;
+}) {
+  const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
+  // ادغام اطلاعات کاربر از props و حافظه لوکال تا چیزی گم نشود
+  const readStoredUser = () => {
+    try {
+      const a = JSON.parse(localStorage.getItem('currentUser') || '{}');
+      const b = JSON.parse(localStorage.getItem('sherpider_user') || '{}');
+      return { ...b, ...a };
+    } catch {
+      return {};
+    }
+  };
+
+  const [localUser, setLocalUser] = useState<any>(() => ({ ...readStoredUser(), ...(user || {}) }));
+
+  useEffect(() => {
+    setLocalUser((prev: any) => ({ ...prev, ...readStoredUser(), ...(user || {}) }));
+  }, [user]);
+
+  const displayName =
+    localUser?.name ||
+    localUser?.username ||
+    localUser?.user_metadata?.name ||
+    (localUser?.email ? String(localUser.email).split('@')[0] : 'کاربر Spyra');
+
+  const displayEmail = localUser?.email || localUser?.user_metadata?.email || '';
+  const displayGrade = localUser?.grade || localUser?.user_metadata?.grade || 'ثبت نشده';
+  const displayMajor = localUser?.major || '';
+  const displayYear = localUser?.year || '';
+  const displaySchool = localUser?.school || '';
+  const displayPhone = localUser?.phone || '';
+
   const [stats, setStats] = useState({ completedHw: 0, totalHw: 0, exams: 0, hours: 0, mins: 0 });
   const [isEditing, setIsEditing] = useState(false);
   const [isEduSelectorOpen, setIsEduSelectorOpen] = useState(false);
 
-  const [editName, setEditName] = useState(user.name || '');
-  const [editGrade, setEditGrade] = useState(user.grade || 'متوسطه دوم');
-  const [editMajor, setEditMajor] = useState(user.major || 'علوم تجربی');
-  const [editYear, setEditYear] = useState(user.year || 'دوازدهم');
+  const [editName, setEditName] = useState(displayName);
+  const [editGrade, setEditGrade] = useState(localUser?.grade || 'متوسطه دوم');
+  const [editMajor, setEditMajor] = useState(localUser?.major || 'علوم تجربی');
+  const [editYear, setEditYear] = useState(localUser?.year || 'دوازدهم');
+  const [editSchool, setEditSchool] = useState(localUser?.school || '');
+  const [editPhone, setEditPhone] = useState(localUser?.phone || '');
 
- 
+  useEffect(() => {
+    setEditName(displayName);
+    setEditGrade(localUser?.grade || 'متوسطه دوم');
+    setEditMajor(localUser?.major || 'علوم تجربی');
+    setEditYear(localUser?.year || 'دوازدهم');
+    setEditSchool(localUser?.school || '');
+    setEditPhone(localUser?.phone || '');
+  }, [localUser]);
 
   useEffect(() => {
     const fetchStats = async () => {
-      if (user.id === 'offline') return;
-      
-      const { data: hw } = await supabase.from('homework').select('status').eq('user_id', user.id);
-      const { count: exCount } = await supabase.from('exams').select('*', { count: 'exact', head: true }).eq('user_id', user.id);
-      const { data: ss } = await supabase.from('study_sessions').select('duration_minutes').eq('user_id', user.id);
+      let completedHw = 0;
+      let totalHw = 0;
+      let examsCount = 0;
+      let totalMinutes = 0;
+      // ۱. خواندن از حافظه لوکال
+      try {
+        const dbHw = JSON.parse(localStorage.getItem('db_homework') || '[]');
+        totalHw = dbHw.length;
+        completedHw = dbHw.filter((h: any) => h.status === 'completed' || h.completed === true).length;
 
-      const completedHw = hw?.filter((h:any) => h.status === 'completed').length || 0;
-      const totalHw = hw?.length || 0;
-      const totalMinutes = ss?.reduce((sum:any, s:any) => sum + s.duration_minutes, 0) || 0;
-      
-      const hours = Math.floor(totalMinutes / 60);
-      const mins = totalMinutes % 60;
+        const dbSessions = JSON.parse(localStorage.getItem('db_study_sessions') || '[]');
+        totalMinutes += dbSessions.reduce((sum: number, s: any) => sum + Number(s.duration_minutes || s.duration || 0), 0);
 
-      setStats({ completedHw, totalHw, exams: exCount || 0, hours, mins });
-    };
-    if (user.id) fetchStats();
-  }, [user.id]);
+        const dbExams = JSON.parse(localStorage.getItem('db_exams') || '[]');
+        examsCount = dbExams.length;
+      } catch (e) {
+        console.error(e);
+      }
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.src = event.target?.result as string;
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const MAX_SIZE = 300;
-          let width = img.width;
-          let height = img.height;
-          if (width > height) {
-            if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; }
-          } else {
-            if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; }
+      // ۲. تلاش برای خواندن از Supabase در صورت آنلاین بودن
+      if (user?.id && user.id !== 'offline') {
+        try {
+          const { data: hw } = await supabase.from('homework').select('status').eq('user_id', user.id);
+          if (hw && hw.length > 0) {
+            totalHw = hw.length;
+            completedHw = hw.filter((h: any) => h.status === 'completed').length;
           }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx?.drawImage(img, 0, 0, width, height);
-          updateUser({ avatar: canvas.toDataURL('image/jpeg', 0.8) });
-          toast.success(t('profile.picUpdated') || 'عکس پروفایل آپدیت شد');
-        };
+          const { count: exCount } = await supabase.from('exams').select('*', { count: 'exact', head: true }).eq('user_id', user.id);
+          if (typeof exCount === 'number') examsCount = exCount;
+
+          const { data: ss } = await supabase.from('study_sessions').select('duration_minutes').eq('user_id', user.id);
+          if (ss && ss.length > 0) {
+            totalMinutes = ss.reduce((sum: number, s: any) => sum + Number(s.duration_minutes || 0), 0);
+          }
+        } catch (e) {
+          // در صورت خطا، آمار لوکال کافی است
+        }
+      }
+
+      const hours = Math.floor(totalMinutes / 60);
+      const mins = Math.round(totalMinutes % 60);
+
+      setStats({ completedHw, totalHw, exams: examsCount, hours, mins });
+    };
+
+    fetchStats();
+  }, [user?.id]);
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target?.result as string;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_SIZE = 300;
+        let width = img.width;
+        let height = img.height;
+        if (width > height) {
+          if (width > MAX_SIZE) { height *= MAX_SIZE / width; width = MAX_SIZE; }
+        } else {
+          if (height > MAX_SIZE) { width *= MAX_SIZE / height; height = MAX_SIZE; }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, width, height);
+        const avatarData = canvas.toDataURL('image/jpeg', 0.8);
+
+        const updated = { ...localUser, avatar: avatarData };
+        setLocalUser(updated);
+        localStorage.setItem('currentUser', JSON.stringify(updated));
+        localStorage.setItem('sherpider_user', JSON.stringify(updated));
+        updateUser({ avatar: avatarData });
+
+        toast.success(t('profile.picUpdated') || 'عکس پروفایل آپدیت شد');
       };
-      reader.readAsDataURL(file);
+    };
+    reader.readAsDataURL(file);
+  }
+};
+
+const handleSaveProfile = () => {
+  if (!editName.trim()) {
+    toast.error('نام نمایشی نمی‌تواند خالی باشد');
+    return;
+  }
+
+  const isNowUni = editGrade.includes('دانشگاه') || editMajor.includes('دانشگاه');
+  const finalGrade = isNowUni && !editGrade.includes('دانشگاه')
+    ? 'دانشگاه - ' + editGrade
+    : editGrade;
+
+  const updatedUser = {
+    ...localUser,
+    name: editName.trim(),
+    username: editName.trim(),
+    grade: finalGrade,
+    level: isNowUni ? 'دانشگاه' : 'مدرسه',
+    major: editMajor.trim(),
+    year: editYear.trim(),
+    school: editSchool.trim(),
+    phone: editPhone.trim(),
+    user_metadata: {
+      ...(localUser?.user_metadata || {}),
+      name: editName.trim(),
+      username: editName.trim(),
+      grade: finalGrade,
+      level: isNowUni ? 'دانشگاه' : 'مدرسه'
     }
   };
 
-  const handleSaveProfile = () => {
-    updateUser({ name: editName, grade: editGrade, major: editMajor, year: editYear });
-    setIsEditing(false);
-    toast.success(t('profile.saveSuccess') || 'اطلاعات با موفقیت ذخیره شد');
-  };
-  // این تابع رو بالای return اضافه کن
+  setLocalUser(updatedUser);
+  localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+  localStorage.setItem('sherpider_user', JSON.stringify(updatedUser));
+
+  try {
+    const users = JSON.parse(localStorage.getItem('users') || '[]');
+    const updatedUsers = users.map((u: any) =>
+      u.id === updatedUser.id || (u.email && updatedUser.email && u.email === updatedUser.email)
+        ? { ...u, ...updatedUser }
+        : u
+    );
+    if (!updatedUsers.some((u: any) => u.id === updatedUser.id)) {
+      updatedUsers.push(updatedUser);
+    }
+    localStorage.setItem('users', JSON.stringify(updatedUsers));
+  } catch (e) {
+    console.error(e);
+  }
+
+  updateUser({
+    name: updatedUser.name,
+    grade: updatedUser.grade,
+    level: updatedUser.level,
+    major: updatedUser.major,
+    year: updatedUser.year,
+    school: updatedUser.school,
+    phone: updatedUser.phone
+  });
+
+  setIsEditing(false);
+  toast.success(t('profile.saveSuccess') || 'اطلاعات با موفقیت ذخیره شد');
+};
+
 const handleExportData = () => {
   const data: any = {};
-  // کپی کردن تمام اطلاعات دیتابیس محلی
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (key && key.startsWith('db_')) {
-      data[key] = JSON.parse(localStorage.getItem(key) || '[]');
+      try {
+        data[key] = JSON.parse(localStorage.getItem(key) || '[]');
+      } catch {
+        data[key] = localStorage.getItem(key);
+      }
     }
   }
   data['currentUser'] = JSON.parse(localStorage.getItem('currentUser') || '{}');
 
-  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
+  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
   const downloadAnchorNode = document.createElement('a');
-  downloadAnchorNode.setAttribute("href", dataStr);
-  downloadAnchorNode.setAttribute("download", "sherpider_backup.json");
-  document.body.appendChild(downloadAnchorNode); 
+  downloadAnchorNode.setAttribute('href', dataStr);
+  downloadAnchorNode.setAttribute('download', 'sherpider_backup.json');
+  document.body.appendChild(downloadAnchorNode);
   downloadAnchorNode.click();
   downloadAnchorNode.remove();
 };
 
-const isUni = user?.grade?.includes('دانشگاه') || user?.level?.includes('دانشگاه') || false;
+const isUni = Boolean(
+  localUser?.grade?.includes('دانشگاه') ||
+  localUser?.level?.includes('دانشگاه') ||
+  localUser?.accountType === 'uni'
+);
+const projectsCount = (() => {
+  try { return JSON.parse(localStorage.getItem('db_uni_projects') || '[]').length; } catch { return 0; }
+})();
+const researchCount = (() => {
+  try { return JSON.parse(localStorage.getItem('db_uni_research') || '[]').length; } catch { return 0; }
+})();
+return (
+    <div dir="rtl" className="space-y-6 animate-in fade-in duration-300 max-w-2xl mx-auto pb-10">
 
-// گرفتن آمار پروژه و تحقیق برای دانشجوها
-const projectsCount = JSON.parse(localStorage.getItem('db_uni_projects') || '[]').length;
-const researchCount = JSON.parse(localStorage.getItem('db_uni_research') || '[]').length;
-  return (
-    <div className="space-y-6 animate-in fade-in duration-300 max-w-2xl mx-auto pb-10">
-      
       {/* کارت اطلاعات کاربر */}
-      <div className="card flex flex-col items-center justify-center p-8 bg-gradient-to-b from-white to-gray-50 dark:from-neutral-900 dark:to-neutral-800 relative overflow-hidden rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800">
-<div className="absolute top-0 right-0 w-full h-24 bg-primary/10 -z-10" />
-        
-        <div className="relative group cursor-pointer mb-4 z-10" onClick={() => fileInputRef.current?.click()}>
-          <div className="w-24 h-24 rounded-full bg-white dark:bg-neutral-800 shadow-xl flex items-center justify-center border-4 border-white dark:border-neutral-800 overflow-hidden">
-            {user.avatar ? (
-              <img src={user.avatar} alt="Avatar" className="w-full h-full object-cover" />
+      <div className="card flex flex-col items-center justify-center p-8 bg-gradient-to-b from-white to-gray-50 dark:from-neutral-900 dark:to-neutral-950 rounded-3xl border border-gray-100 dark:border-neutral-800 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-full h-24 bg-[#E23636]/10 -z-0" />
+
+        {/* آواتار */}
+        <div
+          className="relative group cursor-pointer mb-4 z-10"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <div className="w-24 h-24 rounded-full bg-white dark:bg-neutral-800 shadow-xl flex items-center justify-center border-4 border-white dark:border-neutral-700 overflow-hidden">
+            {localUser?.avatar ? (
+              <img src={localUser.avatar} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
               <User size={48} className="text-gray-400" />
             )}
@@ -119,144 +309,266 @@ const researchCount = JSON.parse(localStorage.getItem('db_uni_research') || '[]'
           <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
             <Camera className="text-white" size={24} />
           </div>
-          <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageUpload} className="hidden" />
+          <input
+            type="file"
+            accept="image/*"
+            ref={fileInputRef}
+            onChange={handleImageUpload}
+            className="hidden"
+          />
         </div>
 
+        {/* حالت ویرایش */}
         {isEditing ? (
           <div className="w-full max-w-sm space-y-3 mt-2 z-10 animate-in fade-in">
             <div>
-              <label className="block text-xs text-gray-500 mb-1">{t('profile.fullName')}</label>
-              <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full p-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-transparent" />
+              <label className="block text-xs text-gray-500 mb-1">
+                {t('profile.fullName') || 'نام نمایشی'}
+              </label>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#E23636]"
+              />
             </div>
-            <div onClick={() => setIsEduSelectorOpen(true)} className="cursor-pointer p-3 rounded-xl border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-all">
-              <p className="text-xs text-gray-500 mb-1">برای تغییر رشته و پایه کلیک کنید</p>
-              <p className="font-bold text-primary">{editGrade} - {editMajor} - {editYear}</p>
+
+            <div>
+              <label className="block text-xs text-gray-500 mb-1">شماره تلفن (اختیاری)</label>
+              <input
+                type="text"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                placeholder="09xxxxxxxxx"
+                dir="ltr"
+                className="w-full p-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#E23636] text-left"
+              />
+            </div>
+
+            <div
+              onClick={() => setIsEduSelectorOpen(true)}
+              className="cursor-pointer p-3 rounded-xl border border-[#E23636]/30 bg-[#E23636]/5 hover:bg-[#E23636]/10 transition-colors"
+            >
+              <p className="text-xs text-gray-500 mb-1">
+                {t('profile.editEdu') || 'برای تغییر رشته و پایه کلیک کنید'}
+              </p>
+              <p className="font-bold text-[#E23636] text-sm">
+                {editGrade} - {editMajor} - {editYear}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs text-gray-500 mb-1">نام مدرسه / دانشگاه (اختیاری)</label>
+              <input
+                type="text"
+                value={editSchool}
+                onChange={(e) => setEditSchool(e.target.value)}
+                placeholder="نام مدرسه یا دانشگاه"
+                className="w-full p-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#E23636]"
+              />
             </div>
             <div className="flex gap-2 pt-2">
-              <button onClick={() => setIsEditing(false)} className="flex-1 py-2 rounded-xl bg-gray-200 dark:bg-neutral-800 text-sm font-bold">
-                {t('profile.cancel')}
+              <button
+                onClick={() => setIsEditing(false)}
+                className="flex-1 py-2 rounded-xl bg-gray-200 dark:bg-neutral-800 text-gray-700 dark:text-gray-200 text-sm font-bold"
+              >
+                {t('profile.cancel') || 'انصراف'}
               </button>
-              <button onClick={handleSaveProfile} className="flex-1 py-2 rounded-xl bg-green-500 text-white text-sm font-bold shadow-md">
-                {t('profile.save')}
+              <button
+                onClick={handleSaveProfile}
+                className="flex-1 py-2 rounded-xl bg-green-600 text-white text-sm font-bold shadow-md hover:bg-green-700 transition-colors"
+              >
+                {t('profile.save') || 'ذخیره'}
               </button>
             </div>
           </div>
         ) : (
           <>
-            <h2 className="text-2xl font-bold text-ink dark:text-white z-10">{user.name}</h2>
-            <p className="text-gray-500 z-10 dir-ltr">{user.phone}</p>
+            <h2 className="text-2xl font-black text-gray-900 dark:text-white z-10">
+              {displayName}
+            </h2>
+
+            {displayEmail && (
+              <p className="text-gray-500 text-sm z-10 mt-1 flex items-center gap-1.5" dir="ltr">
+                <Mail size={14} />
+                {displayEmail}
+              </p>
+            )}
+
+            {displayPhone && (
+              <p className="text-gray-500 text-xs z-10 mt-1" dir="ltr">
+                {displayPhone}
+              </p>
+            )}
+
             <div className="flex flex-wrap justify-center gap-2 mt-4 z-10">
-              <span className="bg-primary/10 text-primary px-3 py-1 rounded-full text-sm font-bold">{user.grade}</span>
-<span className="bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 px-3 py-1 rounded-full text-sm">{user.major}</span>
-{!isUni && (
-  <span className="bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 px-3 py-1 rounded-full text-sm">{user.year}</span>
-)}
+              <span className="bg-[#E23636]/10 text-[#E23636] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1">
+                {isUni ? <GraduationCap size={14} /> : <BookOpen size={14} />}
+                {displayGrade}
+              </span>
+
+              {displayMajor && (
+                <span className="bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300 px-3 py-1 rounded-full text-xs font-bold">
+                  {displayMajor}
+                </span>
+              )}
+
+              {displayYear && (
+                <span className="bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-gray-300 px-3 py-1 rounded-full text-xs font-bold">
+                  {displayYear}
+                </span>
+              )}
+
+              {displaySchool && (
+                <span className="bg-blue-500/10 text-blue-600 dark:text-blue-400 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1">
+                  <School size={13} />
+                  {displaySchool}
+                </span>
+              )}
             </div>
-            <button onClick={() => setIsEditing(true)} className="mt-6 flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-lg hover:bg-primary/90 transition-all z-10">
-              <Edit2 size={16} /> {t('profile.editInfo')}
+
+            <button
+              onClick={() => setIsEditing(true)}
+              className="mt-6 flex items-center gap-2 px-6 py-2.5 bg-[#E23636] hover:bg-red-700 text-white rounded-xl text-sm font-bold shadow-md transition-colors z-10"
+            >
+              <Edit2 size={16} />
+              {t('profile.editInfo') || 'ویرایش اطلاعات'}
             </button>
           </>
         )}
       </div>
 
-      {/* آمار */}
       {/* آمار عملکرد */}
-<div>
-  <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-    <Award className="text-primary" /> {t('profile.statsTitle')}
-  </h3>
-  
-  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-    {/* ۱. کارت زمان مطالعه */}
-    <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-      <div className="p-3 bg-green-100 text-green-600 rounded-full"><Clock size={24} /></div>
       <div>
-        <p className="text-sm text-gray-500">{t('profile.totalStudyTime')}</p>
-        <p className="font-bold text-lg">{stats.hours} {t('profile.hours')} {stats.mins} {t('profile.minutes')}</p>
-      </div>
-    </div>
+        <h3 className="text-xl font-bold mb-4 flex items-center gap-2 text-gray-900 dark:text-white">
+          <Award className="text-[#E23636]" />
+          {t('profile.statsTitle') || 'آمار عملکرد تو'}
+        </h3>
 
-    {/* ۲ و ۳. کارت‌های اختصاصی */}
-    {isUni ? (
-      <>
-        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-          <div className="p-3 bg-blue-100 text-blue-600 rounded-full"><Briefcase size={24} /></div>
-          <div>
-            <p className="text-sm text-gray-500">پروژه‌های دانشگاه</p>
-            <p className="font-bold text-lg">{projectsCount}</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* کارت زمان مطالعه */}
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-neutral-800 flex items-center gap-4">
+            <div className="p-3 bg-green-500/10 text-green-600 rounded-full">
+              <Clock size={24} />
+            </div>
+            <div>
+              <p className="text-sm text-gray-500">{t('profile.totalStudyTime') || 'کل زمان مطالعه'}</p>
+              <p className="font-black text-lg text-gray-900 dark:text-white">
+                <AnimatedNumber value={stats.hours} /> {t('profile.hours') || 'ساعت و'}{' '}
+                <AnimatedNumber value={stats.mins} /> {t('profile.minutes') || 'دقیقه'}
+              </p>
+            </div>
           </div>
+          {isUni ? (
+            <>
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-neutral-800 flex items-center gap-4">
+                <div className="p-3 bg-blue-500/10 text-blue-600 rounded-full">
+                  <Briefcase size={24} />
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">پروژه‌های دانشگاه</p>
+                  <p className="font-black text-lg text-gray-900 dark:text-white">
+                    <AnimatedNumber value={projectsCount} />
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-neutral-800 flex items-center gap-4">
+                <div className="p-3 bg-purple-500/10 text-purple-600 rounded-full">
+                  <Search size={24} />
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">تحقیق‌ها و جزوه‌ها</p>
+                  <p className="font-black text-lg text-gray-900 dark:text-white">
+                    <AnimatedNumber value={researchCount} />
+                  </p>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-neutral-800 flex items-center gap-4">
+                <div className="p-3 bg-orange-500/10 text-orange-600 rounded-full">
+                  <BookOpen size={24} />
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('profile.registeredExams') || 'امتحانات ثبت‌شده'}</p>
+                  <p className="font-black text-lg text-gray-900 dark:text-white">
+                    <AnimatedNumber value={stats.exams} />
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-neutral-800 flex items-center gap-4">
+                <div className="p-3 bg-blue-500/10 text-blue-600 rounded-full">
+                  <Award size={24} />
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">{t('profile.completedTasks') || 'تکالیف انجام‌شده'}</p>
+                  <p className="font-black text-lg text-gray-900 dark:text-white">
+                    <AnimatedNumber value={stats.completedHw} /> / <AnimatedNumber value={stats.totalHw} />
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
         </div>
-        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-          <div className="p-3 bg-purple-100 text-purple-600 rounded-full"><Search size={24} /></div>
-          <div>
-            <p className="text-sm text-gray-500">تحقیق‌ها و جزوه‌ها</p>
-            <p className="font-bold text-lg">{researchCount}</p>
-          </div>
-        </div>
-      </>
-    ) : (
-      <>
-        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-          <div className="p-3 bg-orange-100 text-orange-600 rounded-full"><BookOpen size={24} /></div>
-          <div>
-            <p className="text-sm text-gray-500">{t('profile.registeredExams')}</p>
-            <p className="font-bold text-lg">{stats.exams}</p>
-          </div>
-        </div>
-        <div className="card flex items-center gap-4 p-5 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
-          <div className="p-3 bg-blue-100 text-blue-600 rounded-full"><Award size={24} /></div>
-          <div>
-            <p className="text-sm text-gray-500">{t('profile.completedTasks')}</p>
-            <p className="font-bold text-lg">{stats.completedHw} / {stats.totalHw}</p>
-          </div>
-        </div>
-      </>
-    )}
-  </div>
-</div>
+      </div>
 
       {/* تنظیمات */}
       <div>
-        <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-          <Sun className="text-primary" /> {t('profile.settingsTitle')}
+        <h3 className="text-xl font-bold mb-4 flex items-center gap-2 text-gray-900 dark:text-white">
+          <Sun className="text-[#E23636]" />
+          {t('profile.settingsTitle') || 'تنظیمات برنامه'}
         </h3>
-        <div className="card divide-y divide-gray-100 dark:divide-neutral-800 bg-white dark:bg-neutral-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800">
 
-          
-              
-            
-
+        <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-gray-100 dark:border-neutral-800 divide-y divide-gray-100 dark:divide-neutral-800">
           {/* حالت تاریک */}
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-3">
-              {darkMode ? <Moon size={20} className="text-primary" /> : <Sun size={20} className="text-primary" />}
-              <span className="font-medium">{t('profile.darkMode')}</span>
+              {darkMode ? <Moon size={20} className="text-[#E23636]" /> : <Sun size={20} className="text-[#E23636]" />}
+              <span className="font-medium text-gray-900 dark:text-white">
+                {t('profile.darkMode') || 'حالت تاریک'}
+              </span>
             </div>
-            <button onClick={toggleTheme} className={"w-12 h-6 rounded-full transition-colors relative " + (darkMode ? 'bg-primary' : 'bg-gray-300')}>
-              <div className={"absolute top-1 w-4 h-4 rounded-full bg-white transition-all " + (darkMode ? 'left-7' : 'left-1')} />
+            <button
+              onClick={toggleTheme}
+              className={'w-12 h-6 rounded-full transition-colors relative ' + (darkMode ? 'bg-[#E23636]' : 'bg-gray-300')}
+            >
+              <div className={'absolute top-1 w-4 h-4 rounded-full bg-white transition-all ' + (darkMode ? 'left-1' : 'left-7')} />
             </button>
           </div>
-          <button onClick={handleExportData} className="w-full text-right p-4 flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-  <div className="flex items-center gap-3 text-green-500">
-    <Database size={20} /> {/* آیکون دیتابیس رو از lucide-react ایمپورت کن */}
-    <span className="font-medium text-gray-800 dark:text-white">دانلود فایل پشتیبان (Backup)</span>
-  </div>
-</button>
+          {/* خروجی گرفتن از دیتابیس */}
+          <button
+            onClick={handleExportData}
+            className="w-full text-right p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-neutral-800/50 transition-colors"
+          >
+            <div className="flex items-center gap-3 text-green-600">
+              <Database size={20} />
+              <div>
+                <span className="font-medium block text-gray-900 dark:text-white">خروجی گرفتن از اطلاعات (بکاپ)</span>
+                <span className="text-xs text-gray-500">ذخیره فایل پشتیبان JSON از دیتابیس</span>
+              </div>
+            </div>
+          </button>
 
           {/* خروج */}
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-3 text-red-500">
               <LogOut size={20} />
-              <span className="font-medium">{t('profile.logout')}</span>
+              <span className="font-medium">{t('profile.logout') || 'خروج از حساب'}</span>
             </div>
-            <button onClick={onLogout} className="px-4 py-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-100 font-medium text-sm transition-colors">
-              {t('profile.logout')}
+            <button
+              onClick={onLogout}
+              className="px-4 py-2 bg-red-50 dark:bg-red-500/10 text-red-500 rounded-xl hover:bg-red-100 dark:hover:bg-red-500/20 font-bold text-sm transition-colors"
+            >
+              {t('profile.logout') || 'خروج'}
             </button>
           </div>
-
         </div>
       </div>
-{/* مودال انتخاب رشته */}
+
+      {/* مودال انتخاب رشته/پایه */}
       {isEduSelectorOpen && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <EducationSelector

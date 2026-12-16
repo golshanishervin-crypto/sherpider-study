@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
-import { supabase } from '../lib/supabase'
 import { getSubjects } from '../lib/subjects'
 import { Play, Pause, RotateCcw, Save, Timer as TimerIcon, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
+import { supabase } from '../lib/supabaseClient'
 
 export default function TimerPage({ user }: { user: any }) {
   const availableSubjects = getSubjects(user.grade, user.major, user.year)
@@ -15,35 +15,60 @@ export default function TimerPage({ user }: { user: any }) {
   const [isRainPlaying, setIsRainPlaying] = useState(false)
 
   // 🌟 تابع ذخیره با اعتبارسنجی (قبل از useEffect تعریف شده تا ارور نده)
-  const handleSaveSession = async (minutes: number) => {
-    if (minutes < 1) {
-      toast.error('زمان مطالعه باید حداقل ۱ دقیقه باشد!')
-      return
-    }
-    if (isBreak) {
-      toast.error('در حال استراحت هستید. ذخیره جلسه امکان‌پذیر نیست.')
-      return
-    }
-    if (user.id === 'offline') {
-      toast.error('برای ذخیره در ابر، باید با ایمیل وارد شوید.')
-      return
-    }
-
-    const { error } = await supabase.from('study_sessions').insert([{
-      user_id: user.id, 
-      subject, 
-      duration_minutes: minutes, 
-      date: new Date().toISOString()
-    }])
-
-    if (!error) { 
-      toast.success('جلسه مطالعه در ابر ذخیره شد! ✅')
-      resetTimer() 
-    } else { 
-      toast.error('خطا در ذخیره جلسه!') 
-    }
+    const handleSaveSession = async (minutes: number) => {
+  if (minutes <= 0) {
+    toast.error('زمان مطالعه صفر است!');
+    return;
   }
 
+  // ==========================================
+  // ۱. ذخیره در حافظه لوکال (برای مایلز)
+  // ==========================================
+  try {
+    const currentUserStr = localStorage.getItem('currentUser');
+    if (currentUserStr) {
+      const currentUser = JSON.parse(currentUserStr);
+      currentUser.totalStudyMinutes = Number(currentUser.totalStudyMinutes || 0) + minutes;
+      localStorage.setItem('currentUser', JSON.stringify(currentUser));
+    }
+  } catch (error) {
+    console.error('خطا در ذخیره زمان لوکال:', error);
+  }
+
+  // ==========================================
+  // ۲. ذخیره در دیتابیس (برای گروه)
+  // ==========================================
+  // 👇 این خط آیدی رو دقیق پیدا میکنه 👇
+  const userId = user?.id || JSON.parse(localStorage.getItem('currentUser') || '{}').id || 'test-user-123'; 
+
+  try {
+    const { data: memberData, error: fetchError } = await supabase
+      .from('group_members')
+      .select('id, study_minutes')
+      .eq('user_id', userId)
+      .limit(1);
+
+    if (fetchError) throw fetchError;
+
+    if (memberData && memberData.length > 0) {
+      const currentRow = memberData[0];
+      const newTotal = (currentRow.study_minutes || 0) + minutes;
+
+      const { error: updateError } = await supabase
+        .from('group_members')
+        .update({ study_minutes: newTotal })
+        .eq('id', currentRow.id);
+        
+      if (updateError) throw updateError;
+      
+      toast.success(`${minutes} دقیقه با موفقیت به گروه اضافه شد!`);
+    } else {
+      toast.info('شما عضو هیچ گروهی نیستید، پس زمان به گروه اضافه نشد.');
+    }
+  } catch (error: any) {
+    toast.error('خطا در ثبت زمان گروه: ' + error.message);
+  }
+};
   // 🌟 منطق دقیق تایمر (حتی وقتی تب عوض میشه یا گوشی قفل میشه)
   useEffect(() => {
     let interval: any = null
@@ -169,7 +194,9 @@ export default function TimerPage({ user }: { user: any }) {
           
           {/* دکمه ذخیره */}
           <button 
-            onClick={() => handleSaveSession(Math.floor((studyMinutes*60 - timeLeft) / 60))} 
+            onClick={() =>{ handleSaveSession(Math.floor((studyMinutes*60 - timeLeft) / 60));
+              resetTimer();
+            }} 
             disabled={isBreak} 
             className="p-4 rounded-full bg-gray-100 text-green-600 hover:bg-green-50 dark:bg-neutral-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" 
             title="ذخیره دستی"
@@ -188,5 +215,5 @@ export default function TimerPage({ user }: { user: any }) {
         </div>
       </div>
     </div>
-  )
+  );
 }

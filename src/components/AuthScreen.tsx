@@ -1,309 +1,588 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
-import { createPortal } from 'react-dom';
-
+import { useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-
 import {
-  Mail,
-  Lock,
-  User,
-  ArrowLeft,
-  GraduationCap,
-  Eye,
-  EyeOff,
-  Loader2,
+  Mail, Lock, Eye, EyeOff, User, GraduationCap, BookOpen,
+  ArrowLeft, Sparkles, ShieldCheck, KeyRound, RefreshCw, CheckCircle2, School
 } from 'lucide-react';
-
+import { toast, Toaster } from 'sonner';
 import { supabase } from '../lib/supabase';
-import EducationSelector from './EducationSelector';
 
-interface AuthScreenProps {
-  onLogin: (user: any) => void;
+type Mode = 'login' | 'signup' | 'forgot';
+
+const FAKE_DOMAINS = [
+  'test.com', 'example.com', 'asd.com', 'aaa.com', 'abc.com',
+  'gamil.com', 'gmial.com', 'yahoo.con', 'hotmail.con', 'emial.com'
+];
+
+const DISPOSABLE_KEYWORDS = [
+  'tempmail', '10minutemail', 'guerrillamail', 'throwaway',
+  'yopmail', 'mailinator', 'sharklasers', 'dispostable', 'trashmail'
+];
+
+async function validateRealEmail(rawEmail: string): Promise<{ ok: boolean; message?: string }> {
+  const email = rawEmail.trim().toLowerCase();
+  const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  if (!regex.test(email)) {
+    return { ok: false, message: 'فرمت ایمیل نامعتبر است (مثال: name@gmail.com)' };
+  }
+  const parts = email.split('@');
+  const local = parts[0];
+  const domain = parts[1];
+  if (local.length < 2) return { ok: false, message: 'نام کاربری ایمیل خیلی کوتاه است' };
+  if (FAKE_DOMAINS.includes(domain)) return { ok: false, message: 'لطفاً یک ایمیل واقعی وارد کن' };
+  if (DISPOSABLE_KEYWORDS.some((k) => domain.includes(k))) {
+    return { ok: false, message: 'ایمیل‌های موقت پذیرفته نمی‌شوند' };
+  }
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch('https://dns.google/resolve?name=' + encodeURIComponent(domain) + '&type=MX', { signal: controller.signal });
+    clearTimeout(timeoutId);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.Status !== 0) return { ok: false, message: 'چنین دامنه ایمیلی وجود ندارد' };
+    }
+  } catch (e) {
+    // اگر DNS در دسترس نبود با اعتبارسنجی فرمت ادامه می‌دهیم
+  }
+  return { ok: true };
 }
 
-const DEFAULTS = { grade: 'متوسطه دوم', major: 'علوم تجربی', year: 'دوازدهم' };
+const SCHOOL_GRADES = [
+  'اول ابتدایی', 'دوم ابتدایی', 'سوم ابتدایی', 'چهارم ابتدایی',
+  'پنجم ابتدایی', 'ششم ابتدایی', 'هفتم (متوسطه اول)', 'هشتم (متوسطه اول)',
+  'نهم (متوسطه اول)', 'دهم (متوسطه دوم)', 'یازدهم (متوسطه دوم)',
+  'دوازدهم (متوسطه دوم)', 'فارغ‌التحصیل / کنکور'
+];
 
-const safeParse = (k: string): any => {
-  try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; }
-};
+const UNI_GRADES = ['کاردانی', 'کارشناسی', 'کارشناسی ارشد', 'دکتری'];
 
-// پروفایل کاربر موقع ورود: اول اطلاعات فعلی همین ایمیل، بعد سرور، بعد ذخیره‌ی همین دستگاه، آخرش پیش‌فرض
-const resolveProfile = (em: string, meta: any) => {
-  const local = safeParse('sherpider_profile_' + em);
-  const cur = safeParse('currentUser');
-  const curSame = cur && String(cur.email || cur.phone || '').toLowerCase() === em ? cur : null;
-  const pick = (k: 'name' | 'grade' | 'major' | 'year', def: string): string =>
-    String(curSame?.[k] ?? meta?.[k] ?? local?.[k] ?? def);
-  return {
-    name: pick('name', em.split('@')[0]),
-    grade: pick('grade', DEFAULTS.grade),
-    major: pick('major', DEFAULTS.major),
-    year: pick('year', DEFAULTS.year),
-  };
-};
+export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => void }) {
+  const [mode, setMode] = useState<Mode>('login');
+  const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-const friendlyError = (m: string): string => {
-  const s = m.toLowerCase();
-  if (s.includes('invalid login') || s.includes('invalid credentials')) return 'ایمیل یا رمز عبور اشتباهه.';
-  if (s.includes('already') && s.includes('regist')) return 'این ایمیل قبلاً ثبت شده؛ وارد شو.';
-  if (s.includes('not confirmed')) return 'ایمیلت هنوز تأیید نشده؛ لینک تأیید رو توی ایمیلت بزن.';
-  if (s.includes('rate') || s.includes('too many')) return 'تعداد تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کن.';
-  if (s.includes('fetch') || s.includes('network') || s.includes('failed')) return 'اتصال به سرور برقرار نشد؛ اینترنت یا VPN رو چک کن.';
-  if (s.includes('password') && s.includes('least')) return 'رمز عبور خیلی کوتاهه (حداقل ۶ کاراکتر).';
-  return m ? 'خطا: ' + m : 'مشکلی پیش اومد؛ دوباره امتحان کن.';
-};
-
-export default function AuthScreen({ onLogin }: AuthScreenProps) {
-  const [isLogin, setIsLogin] = useState(true);
-
-  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [name, setName] = useState('');
+  const [schoolName, setSchoolName] = useState('');
 
-  const [grade, setGrade] = useState(DEFAULTS.grade);
-  const [major, setMajor] = useState(DEFAULTS.major);
-  const [year, setYear] = useState(DEFAULTS.year);
+  const [accountType, setAccountType] = useState<'school' | 'uni'>('school');
+  const [grade, setGrade] = useState('هفتم (متوسطه اول)');
+  const [uniGrade, setUniGrade] = useState('کارشناسی');
+  const [major, setMajor] = useState('');
 
-  const [isEduOpen, setIsEduOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
+  const [recoveredUser, setRecoveredUser] = useState<any>(null);
 
-  const eduLabel = [grade, major && major !== 'عمومی' ? major : '', year].filter(Boolean).join(' | ');
-
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (loading) return;
-    setError('');
-
-    const em = email.trim().toLowerCase();
-    if (!isLogin && name.trim().length < 2) return setError('نام و نام خانوادگی رو وارد کن.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return setError('ایمیل معتبر نیست.');
-    if (!password) return setError('رمز عبور رو وارد کن.');
-    if (!isLogin && password.length < 6) return setError('رمز عبور باید حداقل ۶ کاراکتر باشه.');
-
-    setLoading(true);
+  const syncUserStorage = (userObj: any) => {
     try {
-      const auth = (supabase as any).auth;
-      const res = isLogin
-        ? await auth.signInWithPassword({ email: em, password })
-        : await auth.signUp({ email: em, password, options: { data: { name: name.trim(), grade, major, year } } });
+      localStorage.setItem('currentUser', JSON.stringify(userObj));
+      localStorage.setItem('sherpider_user', JSON.stringify(userObj));
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
-      if (res?.error) throw res.error;
-      const u = res?.data?.user;
-      if (!u || !u.id) throw new Error('ورود انجام نشد؛ دوباره امتحان کن.');
+  const handleLoginSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password.trim()) {
+      toast.error('لطفاً ایمیل و رمز عبور را وارد کنید');
+      return;
+    }
+    const emailCheck = await validateRealEmail(cleanEmail);
+    if (!emailCheck.ok) {
+      toast.error(emailCheck.message || 'ایمیل نامعتبر است');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      if (error) {
+        toast.error(error.message || 'ایمیل یا رمز عبور اشتباه است');
+        setIsLoading(false);
+        return;
+      }
+      const users = JSON.parse(localStorage.getItem('users') || '[]');
+      const storedUser = users.find((u: any) => u.email === cleanEmail || u.id === data.user?.id);
+      const finalUser = { ...storedUser, ...data.user };
+      syncUserStorage(finalUser);
+      toast.success('خوش آمدی! ورود با موفقیت انجام شد');
+      onLogin(finalUser);
+    } catch (err: any) {
+      toast.error('خطا در ورود: ' + (err?.message || 'مشکل ناشناخته'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-      const profile = isLogin
-        ? resolveProfile(em, u.user_metadata)
-        : { name: name.trim(), grade, major, year };
+  const handleSignUpSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!name.trim()) return toast.error('نام نمایشی خود را وارد کنید');
+    if (!cleanEmail) return toast.error('ایمیل را وارد کنید');
+    if (password.length < 6) return toast.error('رمز عبور باید حداقل ۶ کاراکتر باشد');
+    if (password !== confirmPassword) return toast.error('تکرار رمز عبور مطابقت ندارد');
 
-      const user = {
-        id: u.id,
-        email: em,
-        phone: em,
-        name: profile.name || em.split('@')[0],
-        grade: profile.grade,
-        major: profile.major,
-        year: profile.year,
+    toast.loading('در حال بررسی ایمیل...', { id: 'email-check' });
+    const emailCheck = await validateRealEmail(cleanEmail);
+    toast.dismiss('email-check');
+    if (!emailCheck.ok) {
+      toast.error(emailCheck.message || 'ایمیل نامعتبر است');
+      return;
+    }
+
+    const existingUsers = JSON.parse(localStorage.getItem('users') || '[]');
+    if (existingUsers.some((u: any) => String(u.email || '').toLowerCase() === cleanEmail)) {
+      toast.error('این ایمیل قبلاً ثبت‌نام کرده است؛ وارد شوید');
+      setMode('login');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password });
+      if (error) {
+        toast.error(error.message || 'خطا در ثبت‌نام');
+        setIsLoading(false);
+        return;
+      }
+
+      const finalGrade = accountType === 'uni' ? ('دانشگاه - ' + uniGrade) : grade;
+      const finalLevel = accountType === 'uni' ? 'دانشگاه' : 'مدرسه';
+
+      const enrichedUser = {
+        ...(data?.user || {}),
+        id: data?.user?.id || Date.now().toString(),
+        email: cleanEmail,
+        password: password,
+        name: name.trim(),
+        username: name.trim(),
+        grade: finalGrade,
+        level: finalLevel,
+        accountType: accountType,
+        major: accountType === 'uni' ? major.trim() : '',
+        school: accountType === 'school' ? schoolName.trim() : '',
+        user_metadata: {
+          ...(data?.user?.user_metadata || {}),
+          name: name.trim(),
+          username: name.trim(),
+          grade: finalGrade,
+          level: finalLevel
+        }
       };
 
-      localStorage.setItem('sherpider_profile_' + em, JSON.stringify(profile));
-      localStorage.setItem('currentUser', JSON.stringify(user));
-      localStorage.setItem('sherpider_user', JSON.stringify(user));
+      const usersAfterSignUp = JSON.parse(localStorage.getItem('users') || '[]');
+      const filtered = usersAfterSignUp.filter((u: any) => String(u.email || '').toLowerCase() !== cleanEmail);
+      filtered.push(enrichedUser);
+      localStorage.setItem('users', JSON.stringify(filtered));
 
-      onLogin(user);
+      syncUserStorage(enrichedUser);
+      toast.success('حساب شما با موفقیت ساخته شد!');
+      onLogin(enrichedUser);
     } catch (err: any) {
-      setError(friendlyError(String(err?.message || err || '')));
+      toast.error('خطا در ثبت‌نام: ' + (err?.message || 'مشکل ناشناخته'));
+    } finally {
+      setIsLoading(false);
     }
-    setLoading(false);
   };
 
-  const switchMode = () => {
-    setIsLogin(!isLogin);
-    setError('');
+  const handleForgotSearch = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail) return toast.error('ایمیل خود را وارد کنید');
+    const emailCheck = await validateRealEmail(cleanEmail);
+    if (!emailCheck.ok) {
+      toast.error(emailCheck.message || 'ایمیل نامعتبر است');
+      return;
+    }
+    const users = JSON.parse(localStorage.getItem('users') || '[]');
+    const found = users.find((u: any) => String(u.email || '').toLowerCase() === cleanEmail);
+    if (!found) {
+      toast.error('حسابی با این ایمیل پیدا نشد');
+      return;
+    }
+    setRecoveredUser(found);
+    setForgotStep(2);
+    toast.success('حساب پیدا شد. رمز جدید را وارد کنید');
   };
 
+  const handleForgotReset = (e: FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) return toast.error('رمز جدید باید حداقل ۶ کاراکتر باشد');
+    if (newPassword !== confirmNewPassword) return toast.error('تکرار رمز جدید مطابقت ندارد');
+    try {
+      const users = JSON.parse(localStorage.getItem('users') || '[]');
+      const updated = users.map((u: any) =>
+        u.id === recoveredUser.id || u.email === recoveredUser.email ? { ...u, password: newPassword } : u
+      );
+      localStorage.setItem('users', JSON.stringify(updated));
+      toast.success('رمز عبور با موفقیت تغییر کرد! حالا وارد شوید');
+      setEmail(forgotEmail);
+      setPassword('');
+      setForgotEmail('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setForgotStep(1);
+      setRecoveredUser(null);
+      setMode('login');
+    } catch (err) {
+      toast.error('خطا در ذخیره رمز جدید');
+    }
+  };
   return (
-    <div className="min-h-[100dvh] bg-[#050505] flex items-center justify-center p-4 relative overflow-hidden font-sans">
+  <div dir="rtl" className="min-h-screen w-full relative flex items-center justify-center p-4 overflow-hidden">
+    <Toaster position="top-center" richColors />
 
-      {/* Background */}
-      <div className="absolute inset-0 z-0">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-red-900/20 via-[#050505] to-[#050505]" />
+    <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden bg-gradient-to-br from-[#f4dfd9] via-[#efe4ea] to-[#dfe7f5] dark:from-[#120c10] dark:via-[#141018] dark:to-[#0a0f1a]">
+      <div className="absolute -top-24 -right-24 w-[26rem] h-[26rem] bg-[#E23636]/25 rounded-full blur-[110px]" />
+      <div className="absolute top-1/4 -left-24 w-[24rem] h-[24rem] bg-[#0047BB]/20 rounded-full blur-[110px]" />
+      <div className="absolute bottom-0 right-1/4 w-[22rem] h-[22rem] bg-orange-400/20 rounded-full blur-[100px]" />
+    </div>
 
-        <svg className="w-full h-full opacity-20" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <pattern id="crystal" width="100" height="100" patternUnits="userSpaceOnUse">
-              <path d="M0 50 L50 0 L100 50 L50 100 Z" stroke="#fff" strokeWidth="0.5" fill="none" />
-              <path d="M50 0 L50 100" stroke="#fff" strokeWidth="0.5" />
-              <path d="M0 50 L100 50" stroke="#fff" strokeWidth="0.5" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#crystal)" />
-        </svg>
+    <motion.div
+      initial={{ opacity: 0, y: 20, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.35 }}
+      className="w-full max-w-md bg-white/80 dark:bg-[#16161c]/88 backdrop-blur-2xl border border-white/80 dark:border-white/10 rounded-[2.4rem] p-6 md:p-8 shadow-2xl shadow-[#E23636]/15 relative z-10"
+    >
+      <div className="text-center mb-6">
+        <div className="inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E23636]/10 text-[#E23636] text-xs font-black mb-3 border border-[#E23636]/20">
+          <Sparkles size={14} />
+          Spyra • دستیار هوشمند تحصیلی
+        </div>
+        <h1 className="text-2xl font-black text-gray-900 dark:text-white flex items-center justify-center gap-2">
+          <span>🕷️</span>
+          <span>
+            {mode === 'login' && 'ورود به Spyra'}
+            {mode === 'signup' && 'ساخت حساب جدید'}
+            {mode === 'forgot' && 'بازیابی رمز عبور'}
+          </span>
+        </h1>
       </div>
 
-      {/* Main Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-white/[0.03] backdrop-blur-2xl border border-white/10 rounded-[2.5rem] p-8 md:p-10 shadow-2xl relative z-10"
-      >
-        <div className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-8" />
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={isLogin ? 'login' : 'register'}
-            initial={{ opacity: 0, x: 20 }}
+      <AnimatePresence mode="wait">
+        {mode === 'login' && (
+          <motion.form
+            key="login"
+            noValidate
+            initial={{ opacity: 0, x: -12 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
+            exit={{ opacity: 0, x: 12 }}
+            onSubmit={handleLoginSubmit}
+            className="space-y-4"
           >
-            <div className="text-center mb-8">
-              <h1 className="text-2xl font-black text-white mb-2">
-                {isLogin ? 'ورود به S p y r a' : 'ساخت حساب جدید'}
-              </h1>
-
-              <p className="text-sm text-gray-400">
-                {isLogin
-                  ? 'برای ادامه، اطلاعات خود را وارد کنید.'
-                  : 'به دنیای عنکبوتی مطالعه خوش آمدید.'}
-              </p>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">ایمیل</label>
+              <div className="relative">
+                <Mail size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="example@gmail.com"
+                  dir="ltr"
+                  className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-3 pr-11 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                />
+              </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-
-              {!isLogin && (
-                <div className="relative">
-                  <User className="absolute right-4 top-3.5 text-gray-500" size={20} />
-
-                  <input
-                    type="text"
-                    placeholder="نام و نام خانوادگی"
-                    autoComplete="name"
-                    value={name}
-                    onChange={(e) => { setName(e.target.value); setError(''); }}
-                    className="w-full bg-black/40 border border-white/10 text-white placeholder-gray-500 rounded-xl py-3 pr-12 pl-4 focus:outline-none focus:border-red-500/50 transition-colors"
-                  />
-                </div>
-              )}
-
-              {!isLogin && (
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsEduOpen(true)}
-                    className="w-full bg-black/40 border border-white/10 text-white rounded-xl py-3 px-4 flex items-center justify-between hover:border-red-500/50 transition-colors"
-                  >
-                    <span className="text-sm text-gray-300">{eduLabel}</span>
-
-                    <GraduationCap size={20} className="text-red-400" />
-                  </button>
-                </div>
-              )}
-
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">رمز عبور</label>
               <div className="relative">
-                <Mail className="absolute right-4 top-3.5 text-gray-500" size={20} />
-
+                <Lock size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
-                  type="email"
-                  dir="ltr"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="ایمیل شما"
-                  value={email}
-                  onChange={(e) => { setEmail(e.target.value); setError(''); }}
-                  className="w-full bg-black/40 border border-white/10 text-white placeholder-gray-500 rounded-xl py-3 pr-12 pl-4 focus:outline-none focus:border-red-500/50 transition-colors text-right"
-                />
-              </div>
-
-              <div className="relative">
-                <Lock className="absolute right-4 top-3.5 text-gray-500" size={20} />
-
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  autoComplete={isLogin ? 'current-password' : 'new-password'}
-                  placeholder="رمز عبور"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
-                  className="w-full bg-black/40 border border-white/10 text-white placeholder-gray-500 rounded-xl py-3 pr-12 pl-12 focus:outline-none focus:border-red-500/50 transition-colors"
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  dir="ltr"
+                  className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-3 pr-11 pl-11 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
                 />
-
                 <button
                   type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  aria-label={showPass ? 'پنهان کردن رمز' : 'نمایش رمز'}
-                  className="absolute left-4 top-3.5 text-gray-500 hover:text-white transition-colors"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#E23636]"
                 >
-                  {showPass ? <EyeOff size={20} /> : <Eye size={20} />}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setMode('forgot')} className="text-xs font-bold text-[#E23636] hover:underline">
+                رمز عبور را فراموش کردی؟
+              </button>
+            </div>
 
-              {error && (
-                <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm rounded-xl p-3 text-center">
-                  {error}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-gradient-to-l from-[#E23636] to-[#b91c1c] text-white font-black py-3.5 rounded-2xl shadow-lg shadow-[#E23636]/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60"
+            >
+              {isLoading ? <RefreshCw size={18} className="animate-spin" /> : <ArrowLeft size={18} />}
+              <span>{isLoading ? 'در حال ورود...' : 'ورود به حساب'}</span>
+            </button>
+
+            <p className="text-center text-xs text-gray-500 dark:text-gray-400 pt-2">
+              حساب نداری؟{' '}
+              <button type="button" onClick={() => setMode('signup')} className="font-black text-[#0047BB] hover:underline">
+                همین الان ثبت‌نام کن
+              </button>
+            </p>
+          </motion.form>
+        )}
+
+        {mode === 'signup' && (
+          <motion.form
+            key="signup"
+            noValidate
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            onSubmit={handleSignUpSubmit}
+            className="space-y-3.5"
+          >
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">نام نمایشی (نام کاربری)</label>
+              <div className="relative">
+                <User size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="مثلاً: شروین"
+                  className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 pr-11 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">ایمیل واقعی</label>
+              <div className="relative">
+                <Mail size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="example@gmail.com"
+                  dir="ltr"
+                  className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 pr-11 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">مقطع تحصیلی</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAccountType('school')}
+                  className={
+                    'flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border text-xs font-black transition-all ' +
+                    (accountType === 'school'
+                      ? 'bg-[#E23636] text-white border-[#E23636] shadow-md shadow-[#E23636]/25'
+                      : 'bg-white/70 dark:bg-white/5 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10')
+                  }
+                >
+                <BookOpen size={16} />
+                  دانش‌آموز
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType('uni')}
+                  className={
+                    'flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border text-xs font-black transition-all ' +
+                    (accountType === 'uni'
+                      ? 'bg-[#0047BB] text-white border-[#0047BB] shadow-md shadow-[#0047BB]/25'
+                      : 'bg-white/70 dark:bg-white/5 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10')
+                  }
+                >
+                  <GraduationCap size={16} />
+                  دانشجو
+                </button>
+              </div>
+            </div>
+            {accountType === 'school' ? (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">پایه تحصیلی (اول تا دوازدهم)</label>
+                    <select
+                      value={grade}
+                      onChange={(e) => setGrade(e.target.value)}
+                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636]"
+                    >
+                      {SCHOOL_GRADES.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">نام مدرسه (اختیاری)</label>
+                    <div className="relative">
+                      <School size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        value={schoolName}
+                        onChange={(e) => setSchoolName(e.target.value)}
+                        placeholder="مثلاً: دبیرستان علامه حلی"
+                        className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 pr-10 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">مقطع دانشگاه</label>
+                    <select
+                      value={uniGrade}
+                      onChange={(e) => setUniGrade(e.target.value)}
+                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#0047BB]"
+                    >
+                      {UNI_GRADES.map((g) => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">رشته تحصیلی</label>
+                    <input
+                      type="text"
+                      value={major}
+                      onChange={(e) => setMajor(e.target.value)}
+                      placeholder="مهندسی کامپیوتر"
+                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#0047BB]"
+                    />
+                  </div>
                 </div>
               )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">رمز عبور</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="حداقل ۶ کاراکتر"
+                    dir="ltr"
+                    className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                    />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">تکرار رمز</label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="تکرار رمز عبور"
+                    dir="ltr"
+                    className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                  />
+                </div>
+              </div>
 
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full bg-gradient-to-r from-red-600 to-red-800 text-white font-bold py-3.5 rounded-xl mt-6 shadow-lg shadow-red-500/30 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:hover:scale-100"
+                disabled={isLoading}
+                className="w-full bg-gradient-to-l from-[#E23636] to-[#b91c1c] text-white font-black py-3.5 rounded-2xl shadow-lg shadow-[#E23636]/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 mt-2"
               >
-                {loading ? (
-                  <>
-                    <Loader2 size={20} className="animate-spin" />
-                    {isLogin ? 'در حال ورود...' : 'در حال ساخت حساب...'}
-                  </>
-                ) : (
-                  <>
-                    {isLogin ? 'ورود به حساب' : 'ثبت‌نام'}
-                    <ArrowLeft size={20} />
-                  </>
-                )}
+                {isLoading ? <RefreshCw size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
+                <span>{isLoading ? 'در حال ساخت حساب...' : 'ثبت‌نام و ورود'}</span>
               </button>
-            </form>
 
-            <div className="mt-6 text-center">
+              <p className="text-center text-xs text-gray-500 dark:text-gray-400 pt-2">
+                قبلاً حساب داشتی؟{' '}
+                <button type="button" onClick={() => setMode('login')} className="font-black text-[#E23636] hover:underline">
+                  وارد شو
+                </button>
+              </p>
+            </motion.form>
+          )}
+
+          {mode === 'forgot' && (
+            <motion.div
+              key="forgot"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="space-y-4"
+            >
+              {forgotStep === 1 ? (
+                <form noValidate onSubmit={handleForgotSearch} className="space-y-4">
+                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2">
+                    <KeyRound size={18} className="shrink-0 mt-0.5" />
+                    <span>ایمیل حسابت را وارد کن تا بتوانی رمز جدید تنظیم کنی.</span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">ایمیل حساب</label>
+                    <div className="relative">
+                      <Mail size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        placeholder="example@gmail.com"
+                        dir="ltr"
+                        className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-3 pr-11 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" className="w-full bg-[#E23636] hover:bg-red-700 text-white font-black py-3 rounded-2xl shadow-lg shadow-[#E23636]/25 transition-all">
+                    بررسی ایمیل
+                  </button>
+                </form>
+              ) : (
+                <form noValidate onSubmit={handleForgotReset} className="space-y-3.5">
+                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+                  <ShieldCheck size={18} />
+                    <span>حساب پیدا شد. رمز عبور جدید خود را وارد کن.</span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">رمز عبور جدید</label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="حداقل ۶ کاراکتر"
+                      dir="ltr"
+                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-3 px-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">تکرار رمز جدید</label>
+                    <input
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="تکرار رمز جدید"
+                      dir="ltr"
+                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-3 px-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left"
+                    />
+                  </div>
+                  <button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 rounded-2xl shadow-lg shadow-emerald-600/25 transition-all">
+                    ذخیره رمز جدید
+                  </button>
+                </form>
+              )}
+
               <button
                 type="button"
-                onClick={switchMode}
-                className="text-sm text-gray-400 hover:text-white transition-colors"
+                onClick={() => { setMode('login'); setForgotStep(1); setRecoveredUser(null); }}
+                className="w-full text-center text-xs font-bold text-gray-500 hover:text-[#E23636] pt-1"
               >
-                {isLogin
-                  ? 'حساب ندارید؟ همین الان ثبت‌نام کنید'
-                  : 'قبلاً ثبت‌نام کرده‌اید؟ وارد شوید'}
+                بازگشت به صفحه ورود
               </button>
-            </div>
-          </motion.div>
+            </motion.div>
+          )}
         </AnimatePresence>
       </motion.div>
-
-      {/* Education Selector: روی کل صفحه و اسکرول‌پذیر، تا صفحه به دو قسمت تقسیم نشه */}
-      {isEduOpen && createPortal(
-        <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm overflow-y-auto overscroll-contain">
-          <div className="min-h-full flex items-center justify-center p-3 pt-[max(env(safe-area-inset-top),12px)] pb-[max(env(safe-area-inset-bottom),12px)]">
-            <div className="w-full max-w-md">
-              <EducationSelector
-                initialGrade={grade}
-                initialMajor={major}
-                initialYear={year}
-                onSave={(g: string, m: string, y: string) => {
-                  setGrade(g);
-                  setMajor(m);
-                  setYear(y);
-                  setIsEduOpen(false);
-                }}
-                onCancel={() => setIsEduOpen(false)}
-              />
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
     </div>
   );
 }

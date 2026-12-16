@@ -4,6 +4,14 @@ apply plugin: 'kotlin-android'
 android {
     namespace = "com.sherpider.study"
     compileSdk rootProject.ext.compileSdkVersion
+    signingConfigs {
+    release {
+        storeFile file("../spyra-release.jks")
+        storePassword "Spyra@7777777" 
+        keyAlias "spyra"
+        keyPassword "Spyra@7777777"
+    }
+}
     defaultConfig {
         applicationId "com.sherpider.study"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -19,6 +27,7 @@ android {
     }
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
