@@ -72,10 +72,11 @@ const [goalInput, setGoalInput] = useState('4');
   const jalali = getJalaliInfo(now);
 
   const isUni = Boolean(
-    user?.grade?.includes('دانشگاه') ||
-    user?.level?.includes('دانشگاه') ||
-    false
-  );
+  String(user?.grade || '').includes('دانشگاه') ||
+  String(user?.level || '').includes('دانشگاه') ||
+  user?.accountType === 'uni' ||
+  false
+);
   const userName = user?.name || user?.email?.split('@')[0] || 'دوست من';
 
   const calculateDaysLeft = (targetDate: string) => {
@@ -97,6 +98,25 @@ const [goalInput, setGoalInput] = useState('4');
     const timer = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+  const onDataUpdated = () => {
+    try {
+      const dbSessions = JSON.parse(localStorage.getItem('db_study_sessions') || '[]');
+      let totalMinutes = 0;
+      dbSessions.forEach((s: any) => {
+        totalMinutes += Number(s.duration_minutes || s.duration || 0);
+      });
+      setStats((prev) => ({
+        ...prev,
+        studyHours: Number((totalMinutes / 60).toFixed(1)),
+        streak: Number((JSON.parse(localStorage.getItem('currentUser') || '{}')).streak || 0),
+      }));
+    } catch (e) {}
+  };
+
+  window.addEventListener('spyra-data-updated', onDataUpdated);
+  return () => window.removeEventListener('spyra-data-updated', onDataUpdated);
+}, []);
 
   useEffect(() => {
     const hour = new Date().getHours();
@@ -194,6 +214,17 @@ const progressPercent = Math.min(100, Math.round((stats.studyHours / targetHours
               <span>{userName}</span>
               <span className="text-xl">🕷️</span>
             </h1>
+            {(() => {
+  try {
+    const u = JSON.parse(localStorage.getItem('currentUser') || '{}');
+    if (!u.equippedTitleName) return null;
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white/20 border border-white/25 font-bold w-fit">
+        {u.equippedTitleIcon || '🏅'} {u.equippedTitleName}
+      </span>
+    );
+  } catch (e) { return null; }
+})()}
           </div>
 
           {/* پیل‌های آمار داخل کارت */}

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home, GraduationCap, ListChecks, Timer, BarChart3, LayoutGrid, Calendar, CalendarDays,
-  Target, CheckSquare, Activity, Layers, Gamepad2, HelpCircle, BookOpen, User, X, Users
+  Target, CheckSquare, Activity, Layers, Gamepad2, HelpCircle, BookOpen, User, X, Users, Settings, Award
 } from 'lucide-react';
 
 // کلید صفحه‌ی دانشگاه (UniversityHub) توی App.tsx؛ اگه با اسم دیگه‌ای باز می‌شه، اینجا عوضش کن
@@ -57,8 +57,10 @@ export default function GlassNav(props: Props) {
     ...(isUni ? [] : [{ page: 'quizzes', label: 'تست‌زنی', icon: HelpCircle }]),
     { page: 'game', label: 'بازی تمرکز', icon: Gamepad2 },
     { page: 'missions', label: 'عملیات‌ها', icon: Target },
+    { page: 'xp-shop', label: 'فروشگاه XP', icon: Award },
     { page: 'guide', label: 'راهنما', icon: BookOpen },
     { page: 'profile', label: 'پروفایل', icon: User },
+    { page: 'settings', label: 'تنظیمات', icon: Settings },
   ].filter(m => {
     // 👇 فیلتر هوشمند: اگر دانشجو بود، تکالیف، امتحانات و عملیات‌ها رو نشون نده
     if (isUni && (m.page === 'exams' || m.page === 'homework' || m.page === 'missions')) {

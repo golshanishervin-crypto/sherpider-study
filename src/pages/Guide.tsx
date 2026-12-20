@@ -27,13 +27,12 @@ export default function GuidePage({
   })();
 
   const currentUser = { ...storedUser, ...(user || {}) };
-  const isUni = Boolean(
-    currentUser?.grade?.includes('دانشگاه') ||
-    currentUser?.level?.includes('دانشگاه') ||
-    currentUser?.accountType === 'uni'
-  );
+const isUni = Boolean(
+  String(currentUser?.grade || '').includes('دانشگاه') ||
+  currentUser?.accountType === 'uni'
+);
 
-  const go = (page: string) => {
+const go = (page: string) => {
     if (onNavigate) onNavigate(page);
     else if (onBack) onBack();
   };

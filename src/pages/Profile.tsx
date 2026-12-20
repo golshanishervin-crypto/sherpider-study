@@ -3,11 +3,12 @@ import { motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import {
   User, BookOpen, Clock, LogOut, Moon, Sun, Award, Camera,
-  Edit2, Briefcase, Search, Database, Mail, School, GraduationCap
+  Edit2, Briefcase, Search, Database, Mail, School, GraduationCap, Check, Share2, Copy
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import EducationSelector from '../components/EducationSelector';
+import InvitePage from './InvitePage';
 
 function AnimatedNumber({ value, decimals = 0 }: { value: number; decimals?: number }) {
   const [display, setDisplay] = useState(0);
@@ -88,6 +89,7 @@ export default function ProfilePage({
   const [stats, setStats] = useState({ completedHw: 0, totalHw: 0, exams: 0, hours: 0, mins: 0 });
   const [isEditing, setIsEditing] = useState(false);
   const [isEduSelectorOpen, setIsEduSelectorOpen] = useState(false);
+  const [profileCopied, setProfileCopied] = useState(false);
 
   const [editName, setEditName] = useState(displayName);
   const [editGrade, setEditGrade] = useState(localUser?.grade || 'متوسطه دوم');
@@ -104,6 +106,19 @@ export default function ProfilePage({
     setEditSchool(localUser?.school || '');
     setEditPhone(localUser?.phone || '');
   }, [localUser]);
+const refreshLocalUser = () => {
+  try {
+    const fresh = {
+      ...JSON.parse(localStorage.getItem('sherpider_user') || '{}'),
+      ...JSON.parse(localStorage.getItem('currentUser') || '{}'),
+      ...(user || {})
+    };
+    // اولویت با مقادیر جدید localStorage برای xp و آمار
+    const storedCurrent = JSON.parse(localStorage.getItem('currentUser') || '{}');
+    setLocalUser({ ...fresh, xp: storedCurrent.xp ?? fresh.xp ?? 0, totalXp: storedCurrent.totalXp ?? fresh.totalXp ?? 0, level: storedCurrent.level ?? fresh.level ?? 1 });
+  } catch (e) {}
+};
+
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -152,7 +167,14 @@ export default function ProfilePage({
       setStats({ completedHw, totalHw, exams: examsCount, hours, mins });
     };
 
-    fetchStats();
+   if (user?.id) fetchStats();
+
+const onUpdate = () => {
+  fetchStats();
+  refreshLocalUser();
+};
+window.addEventListener('spyra-data-updated', onUpdate);
+return () => window.removeEventListener('spyra-data-updated', onUpdate);
   }, [user?.id]);
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
   const file = e.target.files?.[0];
@@ -276,9 +298,46 @@ const handleExportData = () => {
   downloadAnchorNode.remove();
 };
 
+const getProfileShareText = () => {
+  const name = localUser?.name || localUser?.username || 'کاربر Spyra';
+  const grade = localUser?.grade || 'ثبت نشده';
+  const hours = stats?.hours || 0;
+  const mins = stats?.mins || 0;
+  const xp = Number(localUser?.xp || 0);
+  const level = Math.floor(xp / 500) + 1;
+  const goal = Number(localStorage.getItem('sherpider_daily_goal')) || 4;
+  const refCode = localUser?.referralCode ? ('\n🎁 کد دعوت من: ' + localUser.referralCode) : '';
+
+  return '🕷️ پروفایل من در Spyra\n' +
+    '👤 ' + name + '\n' +
+    '📚 مقطع/پایه: ' + grade + '\n' +
+    '⏱ مطالعه کل: ' + hours + ' ساعت و ' + mins + ' دقیقه\n' +
+    '🏆 سطح ' + level + ' (' + xp + ' XP)\n' +
+    '🎯 هدف روزانه: ' + goal + ' ساعت' +
+    refCode +
+    '\n\nبا Spyra هوشمند مطالعه کن!';
+};
+
+const handleShareProfile = async () => {
+  const text = getProfileShareText();
+  try {
+    if ((navigator as any).share) {
+      await (navigator as any).share({ title: 'پروفایل Spyra', text });
+      return;
+    }
+  } catch (e) {}
+  try {
+    await navigator.clipboard.writeText(text);
+    setProfileCopied(true);
+    toast.success('متن پروفایل کپی شد؛ برای دوستت بفرست!');
+    setTimeout(() => setProfileCopied(false), 2000);
+  } catch (e) {
+    toast.error('کپی متن ممکن نشد');
+  }
+};
+
 const isUni = Boolean(
-  localUser?.grade?.includes('دانشگاه') ||
-  localUser?.level?.includes('دانشگاه') ||
+  String(localUser?.grade || '').includes('دانشگاه') ||
   localUser?.accountType === 'uni'
 );
 const projectsCount = (() => {
@@ -387,6 +446,11 @@ return (
             <h2 className="text-2xl font-black text-gray-900 dark:text-white z-10">
               {displayName}
             </h2>
+            {localUser?.equippedTitleName && (
+  <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-[#E23636]/10 text-[#E23636] border border-[#E23636]/30 font-bold mt-1 z-10">
+    {localUser.equippedTitleIcon || '🏅'} {localUser.equippedTitleName}
+  </span>
+)}
 
             {displayEmail && (
               <p className="text-gray-500 text-sm z-10 mt-1 flex items-center gap-1.5" dir="ltr">
@@ -515,59 +579,30 @@ return (
         </div>
       </div>
 
-      {/* تنظیمات */}
-      <div>
-        <h3 className="text-xl font-bold mb-4 flex items-center gap-2 text-gray-900 dark:text-white">
-          <Sun className="text-[#E23636]" />
-          {t('profile.settingsTitle') || 'تنظیمات برنامه'}
-        </h3>
+{/* بخش اشتراک‌گذاری پروفایل */}
+<div className="bg-white/75 dark:bg-[#16161c]/80 backdrop-blur-xl border border-white/80 dark:border-white/10 rounded-[2rem] p-5 shadow-sm flex items-center justify-between gap-3 mt-6">
+  <div className="flex items-center gap-3">
+    <div className="p-2.5 rounded-xl bg-[#0047BB]/10 text-[#0047BB]">
+      <Share2 size={20} />
+    </div>
+    <div>
+      <p className="font-black text-sm text-gray-900 dark:text-white">اشتراک‌گذاری پروفایل</p>
+      <p className="text-[11px] text-gray-500 dark:text-gray-400">آمار و افتخارات مطالعه‌ات را با دوستات به اشتراک بذار</p>
+    </div>
+  </div>
+  <button
+    onClick={handleShareProfile}
+    className="flex items-center gap-1.5 bg-[#0047BB] hover:bg-[#003a9c] text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-colors shrink-0"
+  >
+    {profileCopied ? <Check size={15} /> : <Share2 size={15} />}
+    {profileCopied ? 'کپی شد' : 'اشتراک‌گذاری'}
+  </button>
+</div>
 
-        <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-gray-100 dark:border-neutral-800 divide-y divide-gray-100 dark:divide-neutral-800">
-          {/* حالت تاریک */}
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-3">
-              {darkMode ? <Moon size={20} className="text-[#E23636]" /> : <Sun size={20} className="text-[#E23636]" />}
-              <span className="font-medium text-gray-900 dark:text-white">
-                {t('profile.darkMode') || 'حالت تاریک'}
-              </span>
-            </div>
-            <button
-              onClick={toggleTheme}
-              className={'w-12 h-6 rounded-full transition-colors relative ' + (darkMode ? 'bg-[#E23636]' : 'bg-gray-300')}
-            >
-              <div className={'absolute top-1 w-4 h-4 rounded-full bg-white transition-all ' + (darkMode ? 'left-1' : 'left-7')} />
-            </button>
-          </div>
-          {/* خروجی گرفتن از دیتابیس */}
-          <button
-            onClick={handleExportData}
-            className="w-full text-right p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-neutral-800/50 transition-colors"
-          >
-            <div className="flex items-center gap-3 text-green-600">
-              <Database size={20} />
-              <div>
-                <span className="font-medium block text-gray-900 dark:text-white">خروجی گرفتن از اطلاعات (بکاپ)</span>
-                <span className="text-xs text-gray-500">ذخیره فایل پشتیبان JSON از دیتابیس</span>
-              </div>
-            </div>
-          </button>
-
-          {/* خروج */}
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-3 text-red-500">
-              <LogOut size={20} />
-              <span className="font-medium">{t('profile.logout') || 'خروج از حساب'}</span>
-            </div>
-            <button
-              onClick={onLogout}
-              className="px-4 py-2 bg-red-50 dark:bg-red-500/10 text-red-500 rounded-xl hover:bg-red-100 dark:hover:bg-red-500/20 font-bold text-sm transition-colors"
-            >
-              {t('profile.logout') || 'خروج'}
-            </button>
-          </div>
-        </div>
-      </div>
-
+{/* بخش دعوت دوستان در پایین پروفایل */}
+<div className="pt-2">
+  <InvitePage user={localUser} />
+</div>
       {/* مودال انتخاب رشته/پایه */}
       {isEduSelectorOpen && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">

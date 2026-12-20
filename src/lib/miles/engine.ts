@@ -224,3 +224,215 @@ export const miles = {
     return isUni ? uniFallback(msg, userName, uni || uniContext()) : hsFallback(msg, userName, homeworks, exams);
   },
 };
+const ORDINAL_MAP: Record<string, string> = {
+  'اول': '1', 'یکم': '1', 'یک': '1',
+  'دوم': '2', 'دومین': '2', 'دو': '2',
+  'سوم': '3', 'سومین': '3', 'سه': '3',
+  'چهارم': '4', 'چهار': '4',
+  'پنجم': '5', 'پنج': '5',
+  'ششم': '6', 'شش': '6',
+  'هفتم': '7', 'هفت': '7',
+  'هشتم': '8', 'هشت': '8',
+  'نهم': '9', 'نه': '9',
+  'دهم': '10', 'ده': '10',
+  'یازدهم': '11',
+  'دوازدهم': '12'
+};
+
+function normalizeFaDigits(s: string): string {
+  const fa = '۰۱۲۳۴۵۶۷۸۹';
+  const ar = '٠١٢٣٤٥٦٧٨٩';
+  let out = '';
+  for (const ch of s) {
+    const fi = fa.indexOf(ch);
+    const ai = ar.indexOf(ch);
+    if (fi >= 0) out += String(fi);
+    else if (ai >= 0) out += String(ai);
+    else out += ch;
+  }
+  return out;
+}
+
+function toEnglishNumberToken(token: string): string {
+  const clean = normalizeFaDigits(token).trim();
+  if (/^\d+$/.test(clean)) return clean;
+  return ORDINAL_MAP[clean] || clean;
+}
+
+// برش دادن متن PDF به بخش «درس/فصل/بخش» موردنظر کاربر
+function extractLessonSection(text: string, lessonTopic?: string): string | null {
+  if (!text || !lessonTopic) return null;
+  const norm = normalizeFaDigits(text);
+
+  const m = lessonTopic.match(/(درس|فصل|بخش|واحد|مبحث)\s*([0-9]+|[آ-ی]+)/);
+  if (!m) return null;
+
+  const kind = m[1];
+  const num = toEnglishNumberToken(m[2]);
+  if (!/^\d+$/.test(num)) return null;
+
+  const markerRegex = /(درس|فصل|بخش|واحد)\s*(?:شماره\s*)?([0-9]+|[آ-ی]+)/g;
+  const positions: { index: number; kind: string; num: string }[] = [];
+
+  let match: RegExpExecArray | null;
+  while ((match = markerRegex.exec(norm)) !== null) {
+    const k = match[1];
+    const n = toEnglishNumberToken(match[2]);
+    if (/^\d+$/.test(n)) positions.push({ index: match.index, kind: k, num: n });
+  }
+  if (positions.length === 0) return null;
+
+  let startPos = -1;
+  for (let i = 0; i < positions.length; i++) {
+    if (positions[i].num === num && positions[i].kind === kind) { startPos = i; break; }
+  }
+  if (startPos === -1) {
+    for (let i = 0; i < positions.length; i++) {
+      if (positions[i].num === num) { startPos = i; break; }
+    }
+  }
+  if (startPos === -1) return null;
+
+  const startIdx = positions[startPos].index;
+  let endIdx = norm.length;
+  for (let j = startPos + 1; j < positions.length; j++) {
+    if (positions[j].num !== num) { endIdx = positions[j].index; break; }
+  }
+
+  const slice = text.slice(startIdx, endIdx).trim();
+  if (slice.length < 60) return null;
+  return slice;
+}
+
+export async function generateQuizWithAI(params: {
+  rawText?: string;
+  lessonTopic?: string;
+  subject: string;
+  count: number;
+  difficulty: string;
+  sourceMode?: 'pdf' | 'curriculum';
+  gradeMajor?: string;
+}) {
+  const {
+    rawText = '',
+    lessonTopic = '',
+    subject,
+    count,
+    difficulty,
+    sourceMode = rawText.trim().length > 40 ? 'pdf' : 'curriculum',
+    gradeMajor = ''
+  } = params;
+
+  const targetCount = Math.min(30, Math.max(1, Number(count) || 5));
+  const diffLabel = difficulty === 'all' ? 'ترکیبی از آسان، متوسط و دشوار' : difficulty;
+
+  const prof = getProfile();
+  const grade = prof?.grade || '';
+  const major = prof?.major || '';
+  const year = prof?.year || '';
+
+  const system =
+    'تو طراح آزمون حرفه‌ای برنامه Spyra هستی و به کتاب‌های درسی ایران تسلط کامل داری. فقط و فقط یک آرایه JSON معتبر برگردان؛ هیچ توضیح، Markdown یا متن اضافه‌ای ننویس.';
+
+  let sourceBlock = '';
+  let modeNote = '';
+
+  if (sourceMode === 'pdf' && rawText.trim().length > 40) {
+    const full = rawText.trim();
+    if (lessonTopic.trim()) {
+      const section = extractLessonSection(full, lessonTopic);
+      if (section) {
+        sourceBlock = section.slice(0, 12000);
+        modeNote = 'سوالات را فقط و فقط از بخش «' + lessonTopic + '» که در ادامه آمده بساز؛ به بخش‌های دیگر متن کاری نداشته باش.';
+      } else {
+        sourceBlock = full.slice(0, 14000);
+        modeNote = 'در متن زیر فقط محتوای مربوط به «' + lessonTopic + '» را در نظر بگیر و از بقیه بخش‌ها سوال نساز. اگر نشانه صریحی برای این درس نبود، از نزدیک‌ترین بخش مرتبط استفاده کن.';
+      }
+    } else {
+      sourceBlock = full.slice(0, 14000);
+      modeNote = 'سوالات را از محتوای علمی همین متن بساز و صفحات جلد، شناسنامه، ISBN، ناشران، اطلاعات چاپ و کلمات نامفهوم را نادیده بگیر.';
+    }
+  } else {
+    const gradeInfo = gradeMajor.trim() || [year, major, grade].filter(Boolean).join(' ');
+    sourceBlock = 'متنی در کار نیست. بر اساس دانش کتاب‌های درسی رسمی ایران سوال استاندارد طراحی کن.';
+    modeNote =
+      'سوالات را دقیقاً مطابق کتاب درسی رسمی ایران طراحی کن' +
+      (gradeInfo ? (' برای مقطع/رشته «' + gradeInfo + '»') : '') +
+      ' در درس «' + subject + '»' +
+      (lessonTopic.trim() ? (' و مبحث «' + lessonTopic.trim() + '»') : '') +
+      '. سوالات باید مفهومی، استاندارد و شبیه سوالات امتحان نهایی و کنکور باشند و پاسخ درست قطعاً در گزینه‌ها موجود باشد.';
+  }
+
+  const results: any[] = [];
+  let remaining = targetCount;
+  let attempts = 0;
+
+  while (remaining > 0 && attempts < 4) {
+    attempts++;
+    const batchCount = Math.min(10, remaining);
+
+    const prompt =
+      'دقیقاً ' + batchCount + ' سوال چهارگزینه‌ای فارسی برای درس «' + subject + '»' +
+      (lessonTopic.trim() ? (' با موضوع «' + lessonTopic.trim() + '»') : '') +
+      ' در سطح سختی «' + diffLabel + '» بساز.\n' +
+      'قوانین:\n' +
+      '۱) ' + modeNote + '\n' +
+      '۲) هر سوال دقیقاً ۴ گزینه کوتاه و باورپذیر داشته باشد و فقط یکی درست باشد.\n' +
+      '۳) گزینه‌های غلط باید منطقی و هم‌خانواده با پاسخ درست باشند.\n' +
+      '۴) خروجی فقط آرایه JSON خالص با این ساختار باشد:\n' +
+      '[{"text":"متن سوال","options":["گزینه۱","گزینه۲","گزینه۳","گزینه۴"],"correct":0,"difficulty":"متوسط","explanation":"توضیح کوتاه"}]\n' +
+      'عدد correct ایندکس گزینه درست از ۰ تا ۳ است.\n\n' +
+      'منبع:\n' + sourceBlock;
+
+    try {
+      const res = await fetch(FN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system, messages: [{ role: 'user', content: prompt }] })
+      });
+      if (!res.ok) break;
+      const data = await res.json();
+      const raw = String(data?.text || '');
+      if (!raw) break;
+
+      const cleaned = raw.replace(
+/```json/gi, '').replace(
+/```/g, '').trim();
+      const start = cleaned.indexOf('[');
+      const end = cleaned.lastIndexOf(']');
+      if (start === -1 || end === -1 || end <= start) break;
+
+      const parsed = JSON.parse(cleaned.slice(start, end + 1));
+      if (!Array.isArray(parsed) || parsed.length === 0) break;
+
+      let added = 0;
+      for (const q of parsed) {
+        if (results.length >= targetCount) break;
+        if (!q || !q.text || !Array.isArray(q.options) || q.options.length < 4) continue;
+
+        let correctIdx = Number(q.correct);
+        if (isNaN(correctIdx) || correctIdx < 0 || correctIdx > 3) correctIdx = 0;
+
+        const textStr = String(q.text).trim();
+        if (!textStr || results.some((r) => r.text === textStr)) continue;
+
+        results.push({
+          id: 'aiq_' + Date.now() + '_' + results.length,
+          text: textStr,
+          options: q.options.slice(0, 4).map((o: any) => String(o).trim()),
+          correct: correctIdx,
+          difficulty: String(q.difficulty || (difficulty === 'all' ? 'متوسط' : difficulty)),
+          explanation: q.explanation ? String(q.explanation) : ''
+        });
+        added++;
+      }
+      remaining = targetCount - results.length;
+      if (added === 0) break;
+    } catch (e) {
+      console.error('AI quiz generation error:', e);
+      break;
+    }
+  }
+
+  return results;
+}

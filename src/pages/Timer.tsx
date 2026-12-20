@@ -3,70 +3,39 @@ import { getSubjects } from '../lib/subjects'
 import { Play, Pause, RotateCcw, Save, Timer as TimerIcon, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '../lib/supabaseClient'
+import { recordStudyTime } from '../lib/studyTime';
 
 export default function TimerPage({ user }: { user: any }) {
   const availableSubjects = getSubjects(user.grade, user.major, user.year)
   const [subject, setSubject] = useState(availableSubjects[0])
-  const [studyMinutes, setStudyMinutes] = useState(25)
-  const [breakMinutes, setBreakMinutes] = useState(5)
-  const [timeLeft, setTimeLeft] = useState(25 * 60) 
+  const savedWork = Number(localStorage.getItem('spyra_pomodoro_work')) || 25;
+const savedBreak = Number(localStorage.getItem('spyra_pomodoro_break')) || 5;
+
+const [studyMinutes, setStudyMinutes] = useState(savedWork);
+const [breakMinutes, setBreakMinutes] = useState(savedBreak);
+const [timeLeft, setTimeLeft] = useState(savedWork * 60);
   const [isRunning, setIsRunning] = useState(false)
   const [isBreak, setIsBreak] = useState(false)
   const [isRainPlaying, setIsRainPlaying] = useState(false)
 
-  // 🌟 تابع ذخیره با اعتبارسنجی (قبل از useEffect تعریف شده تا ارور نده)
-    const handleSaveSession = async (minutes: number) => {
+  const handleSaveSession = async (minutes: number) => {
   if (minutes <= 0) {
     toast.error('زمان مطالعه صفر است!');
     return;
   }
 
-  // ==========================================
-  // ۱. ذخیره در حافظه لوکال (برای مایلز)
-  // ==========================================
-  try {
-    const currentUserStr = localStorage.getItem('currentUser');
-    if (currentUserStr) {
-      const currentUser = JSON.parse(currentUserStr);
-      currentUser.totalStudyMinutes = Number(currentUser.totalStudyMinutes || 0) + minutes;
-      localStorage.setItem('currentUser', JSON.stringify(currentUser));
-    }
-  } catch (error) {
-    console.error('خطا در ذخیره زمان لوکال:', error);
-  }
+  const subjectName = typeof subject === 'string' && subject ? subject : 'مطالعه آزاد';
 
-  // ==========================================
-  // ۲. ذخیره در دیتابیس (برای گروه)
-  // ==========================================
-  // 👇 این خط آیدی رو دقیق پیدا میکنه 👇
-  const userId = user?.id || JSON.parse(localStorage.getItem('currentUser') || '{}').id || 'test-user-123'; 
+  const saved = await recordStudyTime(
+    { minutes, subject: subjectName, source: 'timer' },
+    user,
+    supabase
+  );
 
-  try {
-    const { data: memberData, error: fetchError } = await supabase
-      .from('group_members')
-      .select('id, study_minutes')
-      .eq('user_id', userId)
-      .limit(1);
-
-    if (fetchError) throw fetchError;
-
-    if (memberData && memberData.length > 0) {
-      const currentRow = memberData[0];
-      const newTotal = (currentRow.study_minutes || 0) + minutes;
-
-      const { error: updateError } = await supabase
-        .from('group_members')
-        .update({ study_minutes: newTotal })
-        .eq('id', currentRow.id);
-        
-      if (updateError) throw updateError;
-      
-      toast.success(`${minutes} دقیقه با موفقیت به گروه اضافه شد!`);
-    } else {
-      toast.info('شما عضو هیچ گروهی نیستید، پس زمان به گروه اضافه نشد.');
-    }
-  } catch (error: any) {
-    toast.error('خطا در ثبت زمان گروه: ' + error.message);
+  if (saved) {
+    toast.success(minutes + ' دقیقه با موفقیت ثبت شد!');
+  } else {
+    toast.error('ثبت زمان با خطا مواجه شد');
   }
 };
   // 🌟 منطق دقیق تایمر (حتی وقتی تب عوض میشه یا گوشی قفل میشه)

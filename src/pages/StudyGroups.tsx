@@ -22,7 +22,7 @@ const [isUploading, setIsUploading] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const isUni = user?.grade?.includes('دانشگاه') || user?.level?.includes('دانشگاه') || false;
+  const isUni = String(user?.grade || '').includes('دانشگاه') || user?.accountType === 'uni'
   const userId = user?.id || JSON.parse(localStorage.getItem('currentUser') || '{}').id || 'test-user-123';
   
   const currentUserObj = JSON.parse(localStorage.getItem('currentUser') || '{}');

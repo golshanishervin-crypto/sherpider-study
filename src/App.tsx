@@ -16,6 +16,12 @@ import AuthScreen from './components/AuthScreen';
 import StudyGroups from './pages/StudyGroups';
 import AppHeader from './components/AppHeader'
 import UpdateChecker from './components/UpdateChecker';
+import SplashScreen from './components/SplashScreen';
+import InvitePage from './pages/InvitePage';
+import SettingsPage from './pages/SettingsPage';
+import XpShop from './pages/XpShop';
+import { applyTheme } from './lib/theme';
+import { maintainStreak } from './lib/streak';
 
 
 const HomeworkPage = lazy(() => import('./pages/Homework'))
@@ -78,6 +84,20 @@ function MainApp({ user, setUser, onLogout }: { user: any, setUser: any, onLogou
     return () => { document.body.style.overflow = 'unset' }
   }, [isMenuOpen])
 
+  useEffect(() => {
+  const syncUser = () => {
+    try {
+      const stored = {
+        ...JSON.parse(localStorage.getItem('sherpider_user') || '{}'),
+        ...JSON.parse(localStorage.getItem('currentUser') || '{}')
+      };
+      if (stored && stored.id) setUser(stored);
+    } catch (e) {}
+  };
+  window.addEventListener('spyra-data-updated', syncUser);
+  return () => window.removeEventListener('spyra-data-updated', syncUser);
+}, []);
+
   const handleNav = (page: string) => {
   if (page === 'miles') {
     setMilesVisible(true);
@@ -94,7 +114,10 @@ function MainApp({ user, setUser, onLogout }: { user: any, setUser: any, onLogou
   }
 
  // ۱. تشخیص دانشجو بودن کاربر
-const isUniversityStudent = user?.grade?.includes('دانشگاه') || user?.level?.includes('دانشگاه') || false;
+const isUniversityStudent = Boolean(
+  String(user?.grade || '').includes('دانشگاه') ||
+  user?.accountType === 'uni'
+);
 
 // ۲. تعریف منوهای پایه (برای همه)
 const baseMenuItems = [
@@ -171,7 +194,7 @@ return (
         </nav>
       </div>
     </div>
-<main className="max-w-5xl mx-auto p-4 md:p-6 pb-24 z-10 relative">
+<main className="max-w-5xl mx-auto p-4 md:p-6 pb-32 z-10 relative">
   {currentPage !== 'miles' && <FloatingMiles onClick={() => handleNav('miles')} />}
     <UpdateChecker />
         <Suspense fallback={
@@ -195,6 +218,11 @@ return (
               {currentPage === 'flashcards' && <FlashcardsPage user={user} />}
               {currentPage === 'university' && <UniversityHub />}
               {currentPage === 'study-groups' && <StudyGroups user={user} />}
+              {currentPage === 'invite' && <InvitePage user={user} />}
+              {currentPage === 'xp-shop' && <XpShop user={user} />}
+              {currentPage === 'settings' && (
+  <SettingsPage user={user} onLogout={onLogout} darkMode={darkMode} toggleTheme={toggleTheme} />
+)}
               {currentPage === 'game' && (
                 <FocusGame 
                   onBack={() => handleNav('dashboard')} 
@@ -219,7 +247,7 @@ return (
       </main>
 
   {/* 👇 منوی جدید شیشه‌ای */}
-<div className="md:hidden">
+<div>
   <GlassNav 
     currentPage={currentPage} 
     onNavigate={handleNav} 
@@ -256,6 +284,24 @@ export default function App() {
     if (savedUser) setUser(JSON.parse(savedUser))
   }, [])
 
+  useEffect(() => {
+  if (!user) {
+    applyTheme('classic');
+    return;
+  }
+  applyTheme(user.equippedTheme || 'classic');
+
+  const result = maintainStreak(user);
+  if (result.changed) {
+    localStorage.setItem('currentUser', JSON.stringify(result.profile));
+    localStorage.setItem('sherpider_user', JSON.stringify(result.profile));
+    setUser(result.profile);
+    if (result.shieldUsed) {
+      import('sonner').then((m) => m.toast.success('سپر استریک استفاده شد! استریکت حفظ شد 🛡️'));
+    }
+  }
+}, [user]);
+
   const handleLogin = (userData: any) => {
     const newUser = { ...userData, avatar: null }
     localStorage.setItem('sherpider_user', JSON.stringify(newUser))
@@ -268,17 +314,24 @@ export default function App() {
     setUser(null)
   }
 
-  if (!user) return <AuthScreen onLogin={handleLogin} />
   return (
   <>
-    {/* پس‌زمینه یکدست کل صفحات برنامه */}
-    <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden bg-gradient-to-br from-[#f4dfd9] via-[#efe4ea] to-[#dfe7f5] dark:from-[#120c10] dark:via-[#141018] dark:to-[#0a0f1a]">
-      <div className="absolute -top-24 -right-24 w-[26rem] h-[26rem] bg-[#E23636]/25 rounded-full blur-[110px]" />
-      <div className="absolute top-1/4 -left-24 w-[24rem] h-[24rem] bg-[#0047BB]/20 rounded-full blur-[110px]" />
-      <div className="absolute bottom-0 right-1/4 w-[22rem] h-[22rem] bg-orange-400/20 rounded-full blur-[100px]" />
-    </div>
+    <SplashScreen />
 
-    <MainApp user={user} setUser={setUser} onLogout={handleLogout} />
+    {!user ? (
+      <AuthScreen onLogin={handleLogin} />
+    ) : (
+      <>
+        {/* پس‌زمینه یکدست کل صفحات برنامه */}
+        <div className="fixed inset-0 w-screen h-screen pointer-events-none -z-10 overflow-hidden">
+  <div className="absolute -top-24 -right-24 w-[26rem] h-[26rem] bg-[#E23636]/25 rounded-full blur-[110px]" />
+  <div className="absolute top-1/4 -left-24 w-[24rem] h-[24rem] bg-[#0047BB]/20 rounded-full blur-[110px]" />
+  <div className="absolute bottom-0 right-1/4 w-[22rem] h-[22rem] bg-orange-400/20 rounded-full blur-[100px]" />
+</div>
+
+        <MainApp user={user} setUser={setUser} onLogout={handleLogout} />
+      </>
+    )}
   </>
 );
 }

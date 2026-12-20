@@ -54,3 +54,32 @@
            disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2;
   }
 }
+html, body, #root {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100vh;
+  margin: 0 !important;
+  padding: 0 !important;
+  direction: rtl;
+  overflow-x: hidden;
+}
+
+body {
+  display: block !important;
+  place-items: unset !important;
+  text-align: right;
+  background: linear-gradient(135deg, #f4dfd9 0%, #efe4ea 50%, #dfe7f5 100%);
+  background-attachment: fixed;
+}
+
+.dark body,
+html.dark body,
+body.dark {
+  background: linear-gradient(135deg, #120c10 0%, #141018 50%, #0a0f1a 100%);
+  background-attachment: fixed;
+}
+
+#root {
+  display: block !important;
+  text-align: right;
+}

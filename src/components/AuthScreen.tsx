@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Mail, Lock, Eye, EyeOff, User, GraduationCap, BookOpen,
-  ArrowLeft, Sparkles, ShieldCheck, KeyRound, RefreshCw, CheckCircle2, School
+  ArrowLeft, Sparkles, ShieldCheck, KeyRound, RefreshCw, CheckCircle2, School, Gift
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { supabase } from '../lib/supabase';
+import EducationSelector from './EducationSelector';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -48,14 +49,6 @@ async function validateRealEmail(rawEmail: string): Promise<{ ok: boolean; messa
   return { ok: true };
 }
 
-const SCHOOL_GRADES = [
-  'اول ابتدایی', 'دوم ابتدایی', 'سوم ابتدایی', 'چهارم ابتدایی',
-  'پنجم ابتدایی', 'ششم ابتدایی', 'هفتم (متوسطه اول)', 'هشتم (متوسطه اول)',
-  'نهم (متوسطه اول)', 'دهم (متوسطه دوم)', 'یازدهم (متوسطه دوم)',
-  'دوازدهم (متوسطه دوم)', 'فارغ‌التحصیل / کنکور'
-];
-
-const UNI_GRADES = ['کاردانی', 'کارشناسی', 'کارشناسی ارشد', 'دکتری'];
 
 export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => void }) {
   const [mode, setMode] = useState<Mode>('login');
@@ -67,11 +60,14 @@ export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => vo
   const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [schoolName, setSchoolName] = useState('');
+  const [referralCodeInput, setReferralCodeInput] = useState('');
 
-  const [accountType, setAccountType] = useState<'school' | 'uni'>('school');
-  const [grade, setGrade] = useState('هفتم (متوسطه اول)');
-  const [uniGrade, setUniGrade] = useState('کارشناسی');
-  const [major, setMajor] = useState('');
+
+
+  const [eduGrade, setEduGrade] = useState('هفتم (متوسطه اول)');
+const [eduMajor, setEduMajor] = useState('');
+const [eduYear, setEduYear] = useState('');
+const [isEduModalOpen, setIsEduModalOpen] = useState(false);
 
   const [forgotEmail, setForgotEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -143,6 +139,16 @@ export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => vo
       setMode('login');
       return;
     }
+    // بررسی کد دعوت (اختیاری)
+const cleanRef = referralCodeInput.trim().toUpperCase();
+let referrer: any = null;
+if (cleanRef) {
+  referrer = existingUsers.find((u: any) => String(u.referralCode || '').toUpperCase() === cleanRef);
+  if (!referrer) {
+    toast.error('کد دعوت وارد شده معتبر نیست');
+    return;
+  }
+}
 
     setIsLoading(true);
     try {
@@ -153,38 +159,85 @@ export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => vo
         return;
       }
 
-      const finalGrade = accountType === 'uni' ? ('دانشگاه - ' + uniGrade) : grade;
-      const finalLevel = accountType === 'uni' ? 'دانشگاه' : 'مدرسه';
+      const isUniSelected =
+  eduGrade.includes('دانشگاه') ||
+  eduGrade.includes('کارشناسی') ||
+  eduGrade.includes('دکتری') ||
+  eduGrade.includes('کاردانی');
 
-      const enrichedUser = {
-        ...(data?.user || {}),
-        id: data?.user?.id || Date.now().toString(),
-        email: cleanEmail,
-        password: password,
-        name: name.trim(),
-        username: name.trim(),
-        grade: finalGrade,
-        level: finalLevel,
-        accountType: accountType,
-        major: accountType === 'uni' ? major.trim() : '',
-        school: accountType === 'school' ? schoolName.trim() : '',
-        user_metadata: {
-          ...(data?.user?.user_metadata || {}),
-          name: name.trim(),
-          username: name.trim(),
-          grade: finalGrade,
-          level: finalLevel
-        }
-      };
+const finalLevel = isUniSelected ? 'دانشگاه' : 'مدرسه';
+const finalGrade = eduGrade;
+
+      const enrichedUser: any = {
+  ...(data?.user || {}),
+  id: data?.user?.id || Date.now().toString(),
+  email: cleanEmail,
+  password: password,
+  name: name.trim(),
+  username: name.trim(),
+  grade: finalGrade,
+  level: finalLevel,
+  major: eduMajor.trim(),
+  year: eduYear.trim(),
+  school: schoolName.trim(),
+  accountType: isUniSelected ? 'uni' : 'school',
+  user_metadata: {
+    ...(data?.user?.user_metadata || {}),
+    name: name.trim(),
+    username: name.trim(),
+    grade: finalGrade,
+    level: finalLevel,
+    major: eduMajor.trim(),
+    year: eduYear.trim()
+  }
+};
 
       const usersAfterSignUp = JSON.parse(localStorage.getItem('users') || '[]');
-      const filtered = usersAfterSignUp.filter((u: any) => String(u.email || '').toLowerCase() !== cleanEmail);
-      filtered.push(enrichedUser);
-      localStorage.setItem('users', JSON.stringify(filtered));
 
-      syncUserStorage(enrichedUser);
-      toast.success('حساب شما با موفقیت ساخته شد!');
-      onLogin(enrichedUser);
+// ثبت دعوت و پاداش اگر کد دعوت وارد شده باشد
+if (referrer) {
+  try {
+    const refs = JSON.parse(localStorage.getItem('db_referrals') || '[]');
+    refs.push({
+      id: 'ref_' + Date.now(),
+      referrerId: referrer.id,
+      referrerCode: referrer.referralCode,
+      invitedId: enrichedUser.id,
+      invitedName: enrichedUser.name || name.trim(),
+      invitedEmail: enrichedUser.email,
+      reward: 100,
+      date: new Date().toISOString()
+    });
+    localStorage.setItem('db_referrals', JSON.stringify(refs));
+
+    // پاداش به دعوت‌کننده (۱۰۰ امتیاز)
+    const idxRef = usersAfterSignUp.findIndex((u: any) => u.id === referrer.id);
+if (idxRef >= 0) {
+  const refUser: any = usersAfterSignUp[idxRef];
+  usersAfterSignUp[idxRef] = {
+    ...refUser,
+    xp: Number(refUser.xp || 0) + 100,
+    referralRewards: Number(refUser.referralRewards || 0) + 100
+  };
+}
+
+    // پاداش به کاربر جدید (۵۰ امتیاز)
+    enrichedUser.xp = Number(enrichedUser.xp || 0) + 50;
+    enrichedUser.referralRewards = Number(enrichedUser.referralRewards || 0) + 50;
+
+    toast.success('کد دعوت اعمال شد! ۱۰۰ امتیاز به دعوت‌کننده و ۵۰ امتیاز به تو اضافه شد 🎁');
+  } catch (e) {
+    console.error('referral error', e);
+  }
+}
+
+const filtered = usersAfterSignUp.filter((u: any) => String(u.email || '').toLowerCase() !== cleanEmail);
+filtered.push(enrichedUser);
+localStorage.setItem('users', JSON.stringify(filtered));
+
+syncUserStorage(enrichedUser);
+toast.success('حساب شما با موفقیت ساخته شد!');
+onLogin(enrichedUser);
     } catch (err: any) {
       toast.error('خطا در ثبت‌نام: ' + (err?.message || 'مشکل ناشناخته'));
     } finally {
@@ -377,92 +430,61 @@ export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => vo
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">مقطع تحصیلی</label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAccountType('school')}
-                  className={
-                    'flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border text-xs font-black transition-all ' +
-                    (accountType === 'school'
-                      ? 'bg-[#E23636] text-white border-[#E23636] shadow-md shadow-[#E23636]/25'
-                      : 'bg-white/70 dark:bg-white/5 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10')
-                  }
-                >
-                <BookOpen size={16} />
-                  دانش‌آموز
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAccountType('uni')}
-                  className={
-                    'flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border text-xs font-black transition-all ' +
-                    (accountType === 'uni'
-                      ? 'bg-[#0047BB] text-white border-[#0047BB] shadow-md shadow-[#0047BB]/25'
-                      : 'bg-white/70 dark:bg-white/5 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10')
-                  }
-                >
-                  <GraduationCap size={16} />
-                  دانشجو
-                </button>
-              </div>
-            </div>
-            {accountType === 'school' ? (
-                <div className="space-y-2.5">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">پایه تحصیلی (اول تا دوازدهم)</label>
-                    <select
-                      value={grade}
-                      onChange={(e) => setGrade(e.target.value)}
-                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636]"
-                    >
-                      {SCHOOL_GRADES.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
+  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
+    مقطع و رشته تحصیلی
+  </label>
 
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">نام مدرسه (اختیاری)</label>
-                    <div className="relative">
-                      <School size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                      <input
-                        type="text"
-                        value={schoolName}
-                        onChange={(e) => setSchoolName(e.target.value)}
-                        placeholder="مثلاً: دبیرستان علامه حلی"
-                        className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 pr-10 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636]"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">مقطع دانشگاه</label>
-                    <select
-                      value={uniGrade}
-                      onChange={(e) => setUniGrade(e.target.value)}
-                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#0047BB]"
-                    >
-                      {UNI_GRADES.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">رشته تحصیلی</label>
-                    <input
-                      type="text"
-                      value={major}
-                      onChange={(e) => setMajor(e.target.value)}
-                      placeholder="مهندسی کامپیوتر"
-                      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 px-3 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#0047BB]"
-                    />
-                  </div>
-                </div>
-              )}
+  <div
+    onClick={() => setIsEduModalOpen(true)}
+    className="cursor-pointer p-3.5 rounded-2xl border border-[#E23636]/30 bg-[#E23636]/5 hover:bg-[#E23636]/10 transition-colors flex items-center justify-between"
+  >
+    <div>
+      <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-0.5">
+        برای انتخاب پایه، رشته و مقطع کلیک کن
+      </p>
+      <p className="font-bold text-[#E23636] text-sm">
+        {eduGrade}
+        {eduMajor ? ' - ' + eduMajor : ''}
+        {eduYear ? ' - ' + eduYear : ''}
+      </p>
+    </div>
+    <span className="text-xs font-bold text-[#E23636]">تغییر</span>
+  </div>
+</div>
 
+<div>
+  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+    نام مدرسه یا دانشگاه (اختیاری)
+  </label>
+  <div className="relative">
+    <School size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+    <input
+      type="text"
+      value={schoolName}
+      onChange={(e) => setSchoolName(e.target.value)}
+      placeholder="مثلاً دبیرستان علامه حلی یا دانشگاه تهران"
+      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 pr-10 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636]"
+    />
+  </div>
+</div>
+
+<div>
+  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+    کد دعوت دوست (اختیاری)
+  </label>
+  <div className="relative">
+    <Gift size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+    <input
+      type="text"
+      value={referralCodeInput}
+      onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
+      placeholder="SPY-XXXXXX"
+      dir="ltr"
+      className="w-full bg-white/85 dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-2xl py-2.5 pr-10 pl-4 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#E23636] text-left font-mono tracking-wider"
+    />
+  </div>
+  <p className="text-[10px] text-gray-400 mt-1">اگر کسی تو رو دعوت کرده، کدش رو وارد کن تا هر دو هدیه بگیرید.</p>
+</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">رمز عبور</label>
@@ -583,6 +605,22 @@ export default function AuthScreen({ onLogin }: { onLogin: (userData: any) => vo
           )}
         </AnimatePresence>
       </motion.div>
+      {isEduModalOpen && (
+  <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <EducationSelector
+      initialGrade={eduGrade}
+      initialMajor={eduMajor}
+      initialYear={eduYear}
+      onSave={(g: string, m: string, y: string) => {
+        setEduGrade(g);
+        setEduMajor(m);
+        setEduYear(y);
+        setIsEduModalOpen(false);
+      }}
+      onCancel={() => setIsEduModalOpen(false)}
+    />
+  </div>
+)}
     </div>
   );
 }
