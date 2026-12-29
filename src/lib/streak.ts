@@ -30,25 +30,27 @@ export function maintainStreak(profile: any): {
   profile: any;
   changed: boolean;
   shieldUsed: boolean;
+  streakBroken: boolean;
+  previousStreak: number;
 } {
   const out = { ...profile };
-  const streak = Number(out.streak || 0);
+  const prevStreak = Number(out.streak || 0);
+  const streak = prevStreak;
 
-  // اگر هیچ‌وقت استریکی ثبت نشده بود، از تاریخچه سشن‌ها seed کن
   if (streak <= 0) {
     try {
       const sessions = JSON.parse(localStorage.getItem('db_study_sessions') || '[]');
       if (sessions.length > 0) {
         out.streak = Math.min(sessions.length, 7);
         out.lastStudyDate = formatDateStr(new Date());
-        return { profile: out, changed: true, shieldUsed: false };
+        return { profile: out, changed: true, shieldUsed: false, streakBroken: false, previousStreak: prevStreak };
       }
     } catch (e) {}
-    return { profile: out, changed: false, shieldUsed: false };
+    return { profile: out, changed: false, shieldUsed: false, streakBroken: false, previousStreak: prevStreak };
   }
 
   const last = out.lastStudyDate;
-  if (!last) return { profile: out, changed: false, shieldUsed: false };
+  if (!last) return { profile: out, changed: false, shieldUsed: false, streakBroken: false, previousStreak: prevStreak };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -56,15 +58,14 @@ export function maintainStreak(profile: any): {
   lastDate.setHours(0, 0, 0, 0);
   const diffDays = Math.round((today.getTime() - lastDate.getTime()) / 86400000);
 
-  if (diffDays <= 1) return { profile: out, changed: false, shieldUsed: false };
+  if (diffDays <= 1) return { profile: out, changed: false, shieldUsed: false, streakBroken: false, previousStreak: prevStreak };
 
-  // شکست استریک (یک روز یا بیشتر فاصله)
   if (diffDays === 2 && out.streakShield) {
     out.streakShield = false;
     out.lastStudyDate = formatDateStr(addDays(today, -1));
-    return { profile: out, changed: true, shieldUsed: true };
+    return { profile: out, changed: true, shieldUsed: true, streakBroken: false, previousStreak: prevStreak };
   }
 
   out.streak = 0;
-  return { profile: out, changed: true, shieldUsed: false };
+  return { profile: out, changed: true, shieldUsed: false, streakBroken: true, previousStreak: prevStreak };
 }

@@ -7,6 +7,9 @@ import {
   MessageCircle, Phone, Copy, X
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 
 // 👇👇 شماره پشتیبانی و آیدی تلگرام شخصی خودت رو اینجا بذار 👇👇
 const SUPPORT_PHONE = '09056018549';
@@ -266,27 +269,89 @@ export default function SettingsPage({
     }
   };
 
-  const handleExportData = () => {
-    const data: any = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && (key.startsWith('db_') || key === 'currentUser' || key === 'users' || key === 'sherpider_user' || key.startsWith('sherpider_') || key === SETTINGS_KEY)) {
-        try {
-          data[key] = JSON.parse(localStorage.getItem(key) || 'null');
-        } catch (e) {
-          data[key] = localStorage.getItem(key);
-        }
+  const handleExportData = async () => {
+  const data: any = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (
+      key &&
+      (key.startsWith('db_') ||
+        key === 'currentUser' ||
+        key === 'users' ||
+        key === 'sherpider_user' ||
+        key.startsWith('sherpider_') ||
+        key === SETTINGS_KEY)
+    ) {
+      try {
+        data[key] = JSON.parse(localStorage.getItem(key) || 'null');
+      } catch (e) {
+        data[key] = localStorage.getItem(key);
       }
     }
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
+  }
+
+  const jsonStr = JSON.stringify(data, null, 2);
+  const fileName = 'spyra_backup_' + new Date().toISOString().slice(0, 10) + '.json';
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const res = await Filesystem.writeFile({
+        path: fileName,
+        data: jsonStr,
+        directory: Directory.Documents,
+        encoding: Encoding.UTF8
+      });
+      toast.success('فایل بکاپ ذخیره شد');
+      try {
+        await Share.share({
+          title: 'بکاپ Spyra',
+          text: 'فایل پشتیبان برنامه Spyra',
+          files: [res.uri],
+          dialogTitle: 'ذخیره یا اشتراک‌گذاری بکاپ'
+        } as any);
+      } catch (e) {}
+      return;
+    } catch (err1) {
+      try {
+        const cacheRes = await Filesystem.writeFile({
+          path: fileName,
+          data: jsonStr,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8
+        });
+        await Share.share({
+          title: 'بکاپ Spyra',
+          text: 'فایل پشتیبان برنامه Spyra',
+          files: [cacheRes.uri],
+          dialogTitle: 'ذخیره یا اشتراک‌گذاری بکاپ'
+        } as any);
+        return;
+      } catch (err2) {
+        console.error(err2);
+      }
+    }
+  }
+
+  try {
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.setAttribute('href', dataStr);
-    a.setAttribute('download', 'spyra_backup_' + new Date().toISOString().slice(0, 10) + '.json');
+    a.href = url;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
-    a.remove();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     toast.success('فایل بکاپ دانلود شد');
-  };
+  } catch (e) {
+    try {
+      navigator.clipboard.writeText(jsonStr);
+      toast.success('محتوای بکاپ کپی شد؛ در یک فایل متنی ذخیره کن');
+    } catch (err) {
+      toast.error('دانلود بکاپ ممکن نشد');
+    }
+  }
+};
 
   const handleImportBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

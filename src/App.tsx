@@ -22,7 +22,8 @@ import SettingsPage from './pages/SettingsPage';
 import XpShop from './pages/XpShop';
 import { applyTheme } from './lib/theme';
 import { maintainStreak } from './lib/streak';
-
+import { awardXp } from './lib/xp';
+import StreakBrokenModal from './components/StreakBrokenModal.tsx';
 
 const HomeworkPage = lazy(() => import('./pages/Homework'))
 const ExamsPage = lazy(() => import('./pages/Exams'))
@@ -223,21 +224,16 @@ return (
               {currentPage === 'settings' && (
   <SettingsPage user={user} onLogout={onLogout} darkMode={darkMode} toggleTheme={toggleTheme} />
 )}
-              {currentPage === 'game' && (
-                <FocusGame 
-                  onBack={() => handleNav('dashboard')} 
-                  onGameEnd={async (score) => {
-                    if (score > 0 && user.id !== 'offline') {
-                      await supabase.from('study_sessions').insert([{ 
-                        user_id: user.id, 
-                        subject: 'بازی تمرکز', 
-                        duration_minutes: Math.floor(score / 10), 
-                        date: new Date().toISOString() 
-                      }])
-                    }
-                  }}
-                />
-              )}
+             {currentPage === 'game' && (
+  <FocusGame
+    onBack={() => handleNav('dashboard')}
+    onGameEnd={async (score) => {
+      const safeScore = Number(score) || 0;
+      if (safeScore <= 0) return;
+      awardXp(Math.max(5, Math.round(safeScore / 2)), 'focus-game');
+    }}
+  />
+)}
               {currentPage === 'quizzes' && <QuizzesPage user={user} />}
               {currentPage === 'profile' && <ProfilePage user={user} onLogout={onLogout} darkMode={darkMode} toggleTheme={() => setDarkMode(!darkMode)} updateUser={updateUser} />}
               {currentPage === 'guide' && <GuidePage user={user} onBack={() => handleNav('dashboard')} />}
@@ -278,6 +274,7 @@ return (
 
 export default function App() {
   const [user, setUser] = useState<any>(null)
+  const [brokenStreak, setBrokenStreak] = useState<number | null>(null);
 
   useEffect(() => {
     const savedUser = localStorage.getItem('sherpider_user')
@@ -300,6 +297,9 @@ export default function App() {
       import('sonner').then((m) => m.toast.success('سپر استریک استفاده شد! استریکت حفظ شد 🛡️'));
     }
   }
+  if (result.streakBroken && result.previousStreak > 0) {
+    setBrokenStreak(result.previousStreak);
+  }
 }, [user]);
 
   const handleLogin = (userData: any) => {
@@ -317,7 +317,12 @@ export default function App() {
   return (
   <>
     <SplashScreen />
-
+    {brokenStreak !== null && (
+  <StreakBrokenModal
+    previousStreak={brokenStreak}
+    onClose={() => setBrokenStreak(null)}
+  />
+)}
     {!user ? (
       <AuthScreen onLogin={handleLogin} />
     ) : (
